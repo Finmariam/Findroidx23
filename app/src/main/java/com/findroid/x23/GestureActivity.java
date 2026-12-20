@@ -99,7 +99,6 @@ public class GestureActivity extends Activity {
         subtitle.setPadding(0, 10, 0, 15);
 
         cameraView = new TextureView(this);
-        cameraView.setBackgroundColor(Color.BLACK);
 
         LinearLayout.LayoutParams cameraParams =
                 new LinearLayout.LayoutParams(

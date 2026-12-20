@@ -2,7 +2,9 @@
 package com.findroid.x23;
 
 import android.content.Context;
+
 import org.tensorflow.lite.Interpreter;
+
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -28,7 +30,9 @@ public class HandModelLoader {
 
         byte[] bytes = output.toByteArray();
 
-        ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length);
+        ByteBuffer buffer =
+                ByteBuffer.allocateDirect(bytes.length);
+
         buffer.order(ByteOrder.nativeOrder());
         buffer.put(bytes);
         buffer.rewind();
@@ -42,18 +46,28 @@ public class HandModelLoader {
 
         result.append("INPUTS:\n");
 
-        for (int i = 0; i < model.getInputTensorCount(); i++) {
-            result.append(Arrays.toString(
-                    model.getInputTensor(i).shape()));
-            result.append("\n");
+        for (int i = 0;
+             i < model.getInputTensorCount(); i++) {
+
+            result.append("Input ")
+                    .append(i)
+                    .append(": ")
+                    .append(Arrays.toString(
+                            model.getInputTensor(i).shape()))
+                    .append("\n");
         }
 
         result.append("OUTPUTS:\n");
 
-        for (int i = 0; i < model.getOutputTensorCount(); i++) {
-            result.append(Arrays.toString(
-                    model.getOutputTensor(i).shape()));
-            result.append("\n");
+        for (int i = 0;
+             i < model.getOutputTensorCount(); i++) {
+
+            result.append("Output ")
+                    .append(i)
+                    .append(": ")
+                    .append(Arrays.toString(
+                            model.getOutputTensor(i).shape()))
+                    .append("\n");
         }
 
         return result.toString();
@@ -63,32 +77,56 @@ public class HandModelLoader {
 
         Interpreter detector = null;
         Interpreter landmark = null;
+        Interpreter embedder = null;
+        Interpreter classifier = null;
 
         try {
+
             detector = new Interpreter(
-                    loadAsset(context, "hand_detection.tflite"));
+                    loadAsset(context,
+                            "hand_detection.tflite"));
 
             landmark = new Interpreter(
-                    loadAsset(context, "hand_landmark_full.tflite"));
+                    loadAsset(context,
+                            "hand_landmark_full.tflite"));
+
+            embedder = new Interpreter(
+                    loadAsset(context,
+                            "gesture_embedder.tflite"));
+
+            classifier = new Interpreter(
+                    loadAsset(context,
+                            "canned_gesture_classifier.tflite"));
 
             String report =
-                    "HAND AI MODEL REPORT\n\n"
-                    + "PALM DETECTOR\n"
-                    + describe(detector)
-                    + "\nHAND LANDMARK MODEL\n"
-                    + describe(landmark);
+                    "FINDROID X23 AI SYSTEM\n\n"
 
-            detector.close();
-            landmark.close();
+                    + "1. PALM DETECTOR\n"
+                    + describe(detector)
+
+                    + "\n2. HAND LANDMARK MODEL\n"
+                    + describe(landmark)
+
+                    + "\n3. GESTURE EMBEDDER\n"
+                    + describe(embedder)
+
+                    + "\n4. GESTURE CLASSIFIER\n"
+                    + describe(classifier)
+
+                    + "\nALL FOUR MODELS LOADED.";
 
             return report;
 
         } catch (Exception e) {
 
+            return "AI MODEL ERROR:\n" + e.toString();
+
+        } finally {
+
             if (detector != null) detector.close();
             if (landmark != null) landmark.close();
-
-            return "MODEL ERROR:\n" + e.toString();
+            if (embedder != null) embedder.close();
+            if (classifier != null) classifier.close();
         }
     }
 }

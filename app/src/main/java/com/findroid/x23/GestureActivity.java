@@ -138,6 +138,9 @@ public class GestureActivity extends Activity {
 
         setContentView(layout);
 
+        // Test both TensorFlow Lite hand models.
+        showStatus(HandModelLoader.checkModels(this));
+
         cameraView.setSurfaceTextureListener(textureListener);
     }
 
@@ -318,7 +321,7 @@ public class GestureActivity extends Activity {
                         showStatus("FRONT CAMERA ACTIVE");
 
                     } catch (Exception e) {
-                        showStatus("PREVIEW ERROR");
+                        showStatus("PREVIEW ERROR: " + e.getMessage());
                     }
                 }
 

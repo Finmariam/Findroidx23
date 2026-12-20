@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 
 public class HandModelLoader {
 
@@ -35,6 +36,29 @@ public class HandModelLoader {
         return buffer;
     }
 
+    private static String describe(Interpreter model) {
+
+        StringBuilder result = new StringBuilder();
+
+        result.append("INPUTS:\n");
+
+        for (int i = 0; i < model.getInputTensorCount(); i++) {
+            result.append(Arrays.toString(
+                    model.getInputTensor(i).shape()));
+            result.append("\n");
+        }
+
+        result.append("OUTPUTS:\n");
+
+        for (int i = 0; i < model.getOutputTensorCount(); i++) {
+            result.append(Arrays.toString(
+                    model.getOutputTensor(i).shape()));
+            result.append("\n");
+        }
+
+        return result.toString();
+    }
+
     public static String checkModels(Context context) {
 
         Interpreter detector = null;
@@ -47,27 +71,24 @@ public class HandModelLoader {
             landmark = new Interpreter(
                     loadAsset(context, "hand_landmark_full.tflite"));
 
-            int[] detectorInput =
-                    detector.getInputTensor(0).shape();
-
-            int[] landmarkInput =
-                    landmark.getInputTensor(0).shape();
+            String report =
+                    "HAND AI MODEL REPORT\n\n"
+                    + "PALM DETECTOR\n"
+                    + describe(detector)
+                    + "\nHAND LANDMARK MODEL\n"
+                    + describe(landmark);
 
             detector.close();
             landmark.close();
 
-            return "HAND MODELS LOADED SUCCESSFULLY\n\n"
-                    + "Detector input: "
-                    + java.util.Arrays.toString(detectorInput)
-                    + "\nLandmark input: "
-                    + java.util.Arrays.toString(landmarkInput);
+            return report;
 
         } catch (Exception e) {
 
             if (detector != null) detector.close();
             if (landmark != null) landmark.close();
 
-            return "MODEL ERROR:\n" + e.getMessage();
+            return "MODEL ERROR:\n" + e.toString();
         }
     }
 }

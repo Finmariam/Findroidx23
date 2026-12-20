@@ -94,6 +94,11 @@ public class MainActivity extends Activity {
 
         addButton("VOICE ASSISTANT",
                 "Prepare the NEXUS voice interface", () -> showVoiceInfo());
+addButton("GESTURE CONTROL",
+        "Control FINDROID using air-hand movements",
+        () -> startActivity(
+                new Intent(this, GestureActivity.class)));
+
 
         addSpace(22);
         heading("SYSTEM INFORMATION");

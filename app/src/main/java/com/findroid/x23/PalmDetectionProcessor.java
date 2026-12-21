@@ -19,10 +19,10 @@ public class PalmDetectionProcessor {
 
     private static final int SIZE = 192;
     private static final int ANCHOR_COUNT = 2016;
+    private static final int HAND_SIZE = 224;
+
     private static final float SCORE_THRESHOLD = 0.5f;
     private static final float NMS_THRESHOLD = 0.3f;
-
-    private static final int HAND_SIZE = 224;
 
     private final Interpreter detector;
     private final List<Anchor> anchors;
@@ -53,7 +53,6 @@ public class PalmDetectionProcessor {
         public float right;
         public float bottom;
 
-        // Seven palm keypoints.
         public final float[] keypointX = new float[7];
         public final float[] keypointY = new float[7];
 
@@ -176,28 +175,34 @@ public class PalmDetectionProcessor {
         float[][][][] input =
                 new float[1][SIZE][SIZE][3];
 
-        for (int y = 0; y < resizedHeight; y++) {
+        try {
 
-            for (int x = 0; x < resizedWidth; x++) {
+            for (int y = 0; y < resizedHeight; y++) {
 
-                int pixel = resized.getPixel(x, y);
+                for (int x = 0; x < resizedWidth; x++) {
 
-                int targetX = x + offsetX;
-                int targetY = y + offsetY;
+                    int pixel = resized.getPixel(x, y);
 
-                input[0][targetY][targetX][0] =
-                        Color.red(pixel) / 255.0f;
+                    int targetX = x + offsetX;
+                    int targetY = y + offsetY;
 
-                input[0][targetY][targetX][1] =
-                        Color.green(pixel) / 255.0f;
+                    input[0][targetY][targetX][0] =
+                            Color.red(pixel) / 255.0f;
 
-                input[0][targetY][targetX][2] =
-                        Color.blue(pixel) / 255.0f;
+                    input[0][targetY][targetX][1] =
+                            Color.green(pixel) / 255.0f;
+
+                    input[0][targetY][targetX][2] =
+                            Color.blue(pixel) / 255.0f;
+                }
             }
-        }
 
-        if (resized != bitmap) {
-            resized.recycle();
+        } finally {
+
+            if (resized != bitmap
+                    && !resized.isRecycled()) {
+                resized.recycle();
+            }
         }
 
         Letterbox result = new Letterbox();
@@ -242,8 +247,7 @@ public class PalmDetectionProcessor {
         float[][][] scoreOutput =
                 new float[1][ANCHOR_COUNT][1];
 
-        Map<Integer, Object> outputs =
-                new HashMap<>();
+        Map<Integer, Object> outputs = new HashMap<>();
 
         outputs.put(0, boxOutput);
         outputs.put(1, scoreOutput);
@@ -254,9 +258,8 @@ public class PalmDetectionProcessor {
 
         for (int i = 0; i < ANCHOR_COUNT; i++) {
 
-            float rawScore = scoreOutput[0][i][0];
-
-            float score = sigmoid(rawScore);
+            float score = sigmoid(
+                    scoreOutput[0][i][0]);
 
             if (score < SCORE_THRESHOLD) {
                 continue;
@@ -285,7 +288,8 @@ public class PalmDetectionProcessor {
 
         double exp = Math.exp(value);
 
-        return (float) (exp / (1.0 + exp));
+        return (float) (
+                exp / (1.0 + exp));
     }
 
     private Detection decodeDetection(
@@ -293,6 +297,10 @@ public class PalmDetectionProcessor {
             Anchor anchor,
             float score,
             Letterbox prepared) {
+
+        if (values == null || values.length < 18) {
+            return null;
+        }
 
         float centerX =
                 values[0] / SIZE + anchor.x;
@@ -306,7 +314,13 @@ public class PalmDetectionProcessor {
         float boxHeight =
                 values[3] / SIZE;
 
-        if (boxWidth <= 0 || boxHeight <= 0) {
+        if (!Float.isFinite(centerX)
+                || !Float.isFinite(centerY)
+                || !Float.isFinite(boxWidth)
+                || !Float.isFinite(boxHeight)
+                || boxWidth <= 0
+                || boxHeight <= 0) {
+
             return null;
         }
 
@@ -344,7 +358,6 @@ public class PalmDetectionProcessor {
                 right,
                 bottom);
 
-        // Decode all seven palm keypoints.
         for (int i = 0; i < 7; i++) {
 
             int offset = 4 + i * 2;
@@ -381,7 +394,16 @@ public class PalmDetectionProcessor {
                 / prepared.resizedHeight;
     }
 
-    // Create an approximately aligned 224x224 hand crop.
+    /*
+     * Create a rotated, expanded hand crop.
+     *
+     * Palm keypoint 0 = wrist.
+     * Palm keypoint 2 = middle finger MCP.
+     *
+     * This follows the MediaPipe ROI orientation
+     * and expansion settings.
+     */
+
     public Bitmap createHandCrop(
             Bitmap source,
             Detection detection) {
@@ -389,45 +411,44 @@ public class PalmDetectionProcessor {
         if (source == null
                 || source.isRecycled()
                 || detection == null) {
+
             return null;
         }
 
-        float width =
+        int sourceWidth = source.getWidth();
+        int sourceHeight = source.getHeight();
+
+        float boxWidth =
                 (detection.right - detection.left)
-                        * source.getWidth();
+                        * sourceWidth;
 
-        float height =
+        float boxHeight =
                 (detection.bottom - detection.top)
-                        * source.getHeight();
+                        * sourceHeight;
 
-        float side =
-                Math.max(width, height) * 2.6f;
-
-        if (side < 20f) {
+        if (boxWidth <= 1f || boxHeight <= 1f) {
             return null;
         }
 
         float centerX =
                 (detection.left + detection.right)
-                        * 0.5f * source.getWidth();
+                        * 0.5f * sourceWidth;
 
         float centerY =
                 (detection.top + detection.bottom)
-                        * 0.5f * source.getHeight();
+                        * 0.5f * sourceHeight;
 
-        // Keypoint 0 is wrist.
-        // Keypoint 2 is middle finger MCP.
         float wristX =
-                detection.keypointX[0] * source.getWidth();
+                detection.keypointX[0] * sourceWidth;
 
         float wristY =
-                detection.keypointY[0] * source.getHeight();
+                detection.keypointY[0] * sourceHeight;
 
         float middleX =
-                detection.keypointX[2] * source.getWidth();
+                detection.keypointX[2] * sourceWidth;
 
         float middleY =
-                detection.keypointY[2] * source.getHeight();
+                detection.keypointY[2] * sourceHeight;
 
         float dx = middleX - wristX;
         float dy = middleY - wristY;
@@ -443,35 +464,86 @@ public class PalmDetectionProcessor {
             rotation = -90f - angle;
         }
 
+        /*
+         * Expand the palm rectangle to include
+         * the complete hand.
+         */
+
+        float side =
+                Math.max(boxWidth, boxHeight) * 2.6f;
+
+        if (side < 20f || !Float.isFinite(side)) {
+            return null;
+        }
+
+        /*
+         * Shift the crop toward the fingers.
+         * MediaPipe uses shift_y = -0.5.
+         */
+
+        float halfShift = boxHeight * 0.5f;
+
+        double radians =
+                Math.toRadians(rotation);
+
+        centerX +=
+                (float) (Math.sin(radians) * halfShift);
+
+        centerY -=
+                (float) (Math.cos(radians) * halfShift);
+
         Bitmap output = Bitmap.createBitmap(
                 HAND_SIZE,
                 HAND_SIZE,
                 Bitmap.Config.ARGB_8888);
 
-        Canvas canvas = new Canvas(output);
+        try {
 
-        canvas.drawColor(Color.BLACK);
+            Canvas canvas = new Canvas(output);
 
-        Paint paint = new Paint(
-                Paint.FILTER_BITMAP_FLAG
-                        | Paint.ANTI_ALIAS_FLAG);
+            canvas.drawColor(Color.BLACK);
 
-        float scale = HAND_SIZE / side;
+            Paint paint = new Paint(
+                    Paint.FILTER_BITMAP_FLAG
+                            | Paint.ANTI_ALIAS_FLAG);
 
-        canvas.translate(
-                HAND_SIZE / 2f,
-                HAND_SIZE / 2f);
+            float scale = HAND_SIZE / side;
 
-        canvas.scale(scale, scale);
+            canvas.translate(
+                    HAND_SIZE / 2f,
+                    HAND_SIZE / 2f);
 
-        canvas.rotate(rotation);
+            canvas.scale(scale, scale);
 
-        canvas.translate(-centerX, -centerY);
+            canvas.rotate(rotation);
 
-        canvas.drawBitmap(source, 0f, 0f, paint);
+            canvas.translate(
+                    -centerX,
+                    -centerY);
 
-        return output;
+            canvas.drawBitmap(
+                    source,
+                    0f,
+                    0f,
+                    paint);
+
+            return output;
+
+        } catch (Exception e) {
+
+            if (!output.isRecycled()) {
+                output.recycle();
+            }
+
+            return null;
+        }
     }
+
+    /*
+     * Weighted Non-Maximum Suppression.
+     * Nearby detections are combined using
+     * their confidence scores as weights.
+     */
 
     private List<Detection> applyNms(
             List<Detection> detections) {
@@ -479,8 +551,11 @@ public class PalmDetectionProcessor {
         List<Detection> selected =
                 new ArrayList<>();
 
+        List<Detection> remaining =
+                new ArrayList<>(detections);
+
         Collections.sort(
-                detections,
+                remaining,
                 new Comparator<Detection>() {
 
                     @Override
@@ -494,27 +569,93 @@ public class PalmDetectionProcessor {
                     }
                 });
 
-        for (Detection candidate : detections) {
+        while (!remaining.isEmpty()) {
 
-            boolean overlaps = false;
+            Detection best = remaining.remove(0);
 
-            for (Detection accepted : selected) {
+            List<Detection> cluster =
+                    new ArrayList<>();
+
+            cluster.add(best);
+
+            for (int i = remaining.size() - 1;
+                 i >= 0; i--) {
+
+                Detection candidate = remaining.get(i);
 
                 if (intersectionOverUnion(
-                        candidate,
-                        accepted) > NMS_THRESHOLD) {
+                        best,
+                        candidate) > NMS_THRESHOLD) {
 
-                    overlaps = true;
-                    break;
+                    cluster.add(candidate);
+                    remaining.remove(i);
                 }
             }
 
-            if (!overlaps) {
-                selected.add(candidate);
-            }
+            selected.add(mergeDetections(cluster));
         }
 
         return selected;
+    }
+
+    private Detection mergeDetections(
+            List<Detection> cluster) {
+
+        if (cluster.size() == 1) {
+            return cluster.get(0);
+        }
+
+        float totalWeight = 0f;
+
+        float left = 0f;
+        float top = 0f;
+        float right = 0f;
+        float bottom = 0f;
+
+        float[] keyX = new float[7];
+        float[] keyY = new float[7];
+
+        float highestScore = 0f;
+
+        for (Detection detection : cluster) {
+
+            float weight =
+                    Math.max(detection.score, 0.0001f);
+
+            totalWeight += weight;
+
+            left += detection.left * weight;
+            top += detection.top * weight;
+            right += detection.right * weight;
+            bottom += detection.bottom * weight;
+
+            for (int i = 0; i < 7; i++) {
+
+                keyX[i] += detection.keypointX[i] * weight;
+                keyY[i] += detection.keypointY[i] * weight;
+            }
+
+            highestScore =
+                    Math.max(highestScore, detection.score);
+        }
+
+        Detection merged = new Detection(
+                highestScore,
+                left / totalWeight,
+                top / totalWeight,
+                right / totalWeight,
+                bottom / totalWeight);
+
+        for (int i = 0; i < 7; i++) {
+
+            merged.keypointX[i] =
+                    keyX[i] / totalWeight;
+
+            merged.keypointY[i] =
+                    keyY[i] / totalWeight;
+        }
+
+        return merged;
     }
 
     private float intersectionOverUnion(

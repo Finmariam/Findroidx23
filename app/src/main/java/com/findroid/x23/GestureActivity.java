@@ -349,7 +349,7 @@ public class GestureActivity extends Activity {
 
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "HAND LANDMARK MODEL: READY\n"
+                                + "GESTURE RECOGNITION: READY\n"
                                 + "WAITING FOR HAND...");
 
                     } catch (Exception e) {
@@ -409,8 +409,8 @@ public class GestureActivity extends Activity {
                         return;
                     }
 
-                    HandTrackingEngine.HandLandmarkResult result =
-                            handEngine.detectHand(capturedFrame);
+                    HandTrackingEngine.GestureResult result =
+                            handEngine.detectGesture(capturedFrame);
 
                     if (!cameraRequested) return;
 
@@ -418,53 +418,63 @@ public class GestureActivity extends Activity {
 
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "NO PALM DETECTED\n"
+                                + "NO HAND DETECTED\n"
                                 + "PLACE YOUR HAND IN FRONT "
-                                + "OF THE CAMERA");
-
-                    } else if (!result.handPresent) {
-
-                        showStatus(
-                                "PALM DETECTED\n\n"
-                                + "HAND LANDMARK MODEL RUNNING\n"
-                                + "HAND PRESENCE: "
-                                + String.format(
-                                        Locale.US,
-                                        "%.1f%%",
-                                        result.presenceScore * 100f)
-                                + "\n\n"
-                                + "LANDMARKS: NOT CONFIRMED");
+                                + "OF THE CAMERA\n\n"
+                                + "GESTURE RECOGNITION: WAITING");
 
                     } else {
 
-                        int landmarkCount =
-                                result.landmarks.length;
+                        StringBuilder report = new StringBuilder();
 
-                        String report = String.format(
+                        report.append("FRONT CAMERA ACTIVE\n\n");
+                        report.append("HAND DETECTED\n\n");
+
+                        report.append("PREDICTED GESTURE:\n");
+                        report.append(result.label);
+                        report.append("\n\n");
+
+                        report.append("GESTURE CONFIDENCE: ");
+                        report.append(String.format(
                                 Locale.US,
-                                "FRONT CAMERA ACTIVE\n\n"
-                                + "HAND DETECTED\n\n"
-                                + "HAND PRESENCE: %.1f%%\n"
-                                + "HANDEDNESS SCORE: %.3f\n\n"
-                                + "LANDMARKS DETECTED: %d / 21\n\n"
-                                + "WRIST POSITION\n"
-                                + "X: %.3f\n"
-                                + "Y: %.3f\n\n"
-                                + "PALM DETECTOR: RUNNING\n"
-                                + "HAND LANDMARK MODEL: RUNNING",
-                                result.presenceScore * 100f,
-                                result.handednessScore,
-                                landmarkCount,
-                                result.landmarks[0][0],
-                                result.landmarks[0][1]);
+                                "%.2f%%",
+                                result.confidence * 100f));
+                        report.append("\n\n");
 
-                        showStatus(report);
+                        report.append("GESTURE SCORES\n");
+
+                        for (int i = 0;
+                                i < result.scores.length;
+                                i++) {
+
+                            report.append("CLASS ");
+                            report.append(i);
+                            report.append(": ");
+
+                            report.append(String.format(
+                                    Locale.US,
+                                    "%.4f",
+                                    result.scores[i]));
+
+                            report.append("\n");
+                        }
+
+                        report.append("\n");
+                        report.append("PALM DETECTOR: RUNNING\n");
+                        report.append("HAND LANDMARK MODEL: RUNNING\n");
+                        report.append("GESTURE EMBEDDER: RUNNING\n");
+                        report.append("GESTURE CLASSIFIER: RUNNING\n\n");
+
+                        report.append(
+                                "GESTURE ACTIONS: NOT ACTIVATED");
+
+                        showStatus(report.toString());
                     }
 
                 } catch (Exception e) {
 
                     showStatus(
-                            "HAND TRACKING ERROR\n\n"
+                            "GESTURE RECOGNITION ERROR\n\n"
                             + e.getMessage());
 
                 } finally {

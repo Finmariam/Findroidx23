@@ -11,13 +11,15 @@ import android.hardware.camera2.*;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.text.method.ScrollingMovementMethod;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
-import android.view.ViewGroup;
 
 import java.util.Arrays;
 
@@ -27,6 +29,7 @@ public class GestureActivity extends Activity {
 
     private TextureView cameraView;
     private TextView status;
+    private ScrollView reportScroll;
 
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
@@ -46,6 +49,9 @@ public class GestureActivity extends Activity {
         runOnUiThread(() -> {
             if (status != null) {
                 status.setText(message);
+                if (reportScroll != null) {
+                    reportScroll.scrollTo(0, 0);
+                }
             }
         });
     }
@@ -85,7 +91,7 @@ public class GestureActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setPadding(18, 18, 18, 18);
+        layout.setPadding(14, 14, 14, 14);
         layout.setBackgroundColor(Color.rgb(3, 12, 30));
 
         TextView title = new TextView(this);
@@ -99,20 +105,33 @@ public class GestureActivity extends Activity {
         subtitle.setTextColor(Color.WHITE);
         subtitle.setTextSize(16);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 10, 0, 15);
+        subtitle.setPadding(0, 8, 0, 12);
 
         cameraView = new TextureView(this);
 
         LinearLayout.LayoutParams cameraParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        0, 1f);
+                        0, 1.3f);
 
         status = new TextView(this);
         status.setTextColor(Color.GREEN);
         status.setTextSize(13);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(5, 15, 5, 15);
+        status.setGravity(Gravity.TOP | Gravity.START);
+        status.setPadding(10, 10, 10, 10);
+        status.setMovementMethod(
+                ScrollingMovementMethod.getInstance());
+
+        reportScroll = new ScrollView(this);
+        reportScroll.setFillViewport(true);
+        reportScroll.setBackgroundColor(Color.rgb(5, 20, 38));
+
+        LinearLayout.LayoutParams reportParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0, 1f);
+
+        reportScroll.addView(status);
 
         Button activate = new Button(this);
         activate.setText("ACTIVATE FRONT CAMERA");
@@ -123,7 +142,7 @@ public class GestureActivity extends Activity {
         stop.setOnClickListener(v -> {
             cameraRequested = false;
             closeCamera();
-            showStatus("CAMERA STOPPED");
+            showStatus("CAMERA STOPPED\n\nAI MODELS REMAIN LOADED");
         });
 
         Button back = new Button(this);
@@ -133,7 +152,7 @@ public class GestureActivity extends Activity {
         layout.addView(title);
         layout.addView(subtitle);
         layout.addView(cameraView, cameraParams);
-        layout.addView(status);
+        layout.addView(reportScroll, reportParams);
         layout.addView(activate);
         layout.addView(stop);
         layout.addView(back);
@@ -326,7 +345,7 @@ public class GestureActivity extends Activity {
                                 backgroundHandler);
 
                         showStatus(
-                                "FRONT CAMERA ACTIVE\n"
+                                "FRONT CAMERA ACTIVE\n\n"
                                 + "AI MODELS READY\n"
                                 + "WAITING FOR HAND DETECTION");
 

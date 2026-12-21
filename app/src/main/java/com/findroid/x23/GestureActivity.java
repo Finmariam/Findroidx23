@@ -5,6 +5,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.*;
@@ -22,10 +23,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 public class GestureActivity extends Activity {
 
     private static final int CAMERA_REQUEST = 100;
+    private static final long FRAME_INTERVAL = 800;
 
     private TextureView cameraView;
     private TextView status;
@@ -42,6 +45,9 @@ public class GestureActivity extends Activity {
 
     private volatile boolean cameraRequested = false;
     private volatile boolean cameraOpening = false;
+    private volatile boolean processingFrame = false;
+
+    private long lastFrameTime = 0;
 
     private String cameraId;
 
@@ -49,6 +55,7 @@ public class GestureActivity extends Activity {
         runOnUiThread(() -> {
             if (status != null) {
                 status.setText(message);
+
                 if (reportScroll != null) {
                     reportScroll.scrollTo(0, 0);
                 }
@@ -62,6 +69,7 @@ public class GestureActivity extends Activity {
         @Override
         public void onSurfaceTextureAvailable(
                 SurfaceTexture surface, int width, int height) {
+
             if (cameraRequested) {
                 openCamera();
             }
@@ -81,6 +89,8 @@ public class GestureActivity extends Activity {
         @Override
         public void onSurfaceTextureUpdated(
                 SurfaceTexture surface) {
+
+            processCameraFrame();
         }
     };
 
@@ -139,10 +149,14 @@ public class GestureActivity extends Activity {
 
         Button stop = new Button(this);
         stop.setText("STOP CAMERA");
+
         stop.setOnClickListener(v -> {
             cameraRequested = false;
             closeCamera();
-            showStatus("CAMERA STOPPED\n\nAI MODELS REMAIN LOADED");
+
+            showStatus(
+                    "CAMERA STOPPED\n\n"
+                    + "AI MODELS REMAIN LOADED");
         });
 
         Button back = new Button(this);
@@ -177,8 +191,7 @@ public class GestureActivity extends Activity {
 
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
-                    CAMERA_REQUEST
-            );
+                    CAMERA_REQUEST);
 
             return;
         }
@@ -228,6 +241,7 @@ public class GestureActivity extends Activity {
 
                 if (facing != null &&
                         facing == CameraCharacteristics.LENS_FACING_FRONT) {
+
                     cameraId = id;
                     break;
                 }
@@ -261,6 +275,7 @@ public class GestureActivity extends Activity {
 
                 @Override
                 public void onDisconnected(CameraDevice camera) {
+
                     cameraOpening = false;
                     camera.close();
 
@@ -272,7 +287,9 @@ public class GestureActivity extends Activity {
                 }
 
                 @Override
-                public void onError(CameraDevice camera, int error) {
+                public void onError(
+                        CameraDevice camera, int error) {
+
                     cameraOpening = false;
                     camera.close();
 
@@ -328,6 +345,7 @@ public class GestureActivity extends Activity {
 
                     if (cameraDevice == null ||
                             !cameraRequested) {
+
                         session.close();
                         return;
                     }
@@ -344,13 +362,16 @@ public class GestureActivity extends Activity {
                                 null,
                                 backgroundHandler);
 
+                        lastFrameTime = 0;
+
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "AI MODELS READY\n"
-                                + "WAITING FOR HAND DETECTION");
+                                + "PALM DETECTOR: READY\n"
+                                + "WAITING FOR HAND...");
 
                     } catch (Exception e) {
-                        showStatus("PREVIEW ERROR: " + e.getMessage());
+                        showStatus(
+                                "PREVIEW ERROR: " + e.getMessage());
                     }
                 }
 
@@ -367,6 +388,120 @@ public class GestureActivity extends Activity {
         } catch (Exception e) {
             showStatus("PREVIEW ERROR: " + e.getMessage());
         }
+    }
+
+    // Capture a camera frame and send it to the palm detector.
+    private void processCameraFrame() {
+
+        if (!cameraRequested ||
+                !isActivityReady() ||
+                processingFrame ||
+                backgroundHandler == null ||
+                handEngine == null ||
+                !handEngine.isPalmDetectionReady()) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+
+        if (now - lastFrameTime < FRAME_INTERVAL) {
+            return;
+        }
+
+        lastFrameTime = now;
+
+        Bitmap frame = null;
+
+        try {
+            // Use a smaller image to reduce phone workload.
+            frame = cameraView.getBitmap(320, 240);
+
+            if (frame == null) {
+                return;
+            }
+
+            processingFrame = true;
+
+            final Bitmap capturedFrame = frame;
+
+            backgroundHandler.post(() -> {
+
+                try {
+                    if (!cameraRequested || handEngine == null) {
+                        return;
+                    }
+
+                    PalmDetectionProcessor.Detection detection =
+                            handEngine.detectPalm(capturedFrame);
+
+                    if (!cameraRequested) {
+                        return;
+                    }
+
+                    if (detection == null) {
+
+                        showStatus(
+                                "FRONT CAMERA ACTIVE\n\n"
+                                + "PALM DETECTOR: RUNNING\n"
+                                + "NO PALM DETECTED\n\n"
+                                + "PLACE YOUR HAND IN FRONT "
+                                + "OF THE CAMERA");
+
+                    } else {
+
+                        String result = String.format(
+                                Locale.US,
+                                "FRONT CAMERA ACTIVE\n\n"
+                                + "PALM DETECTED\n\n"
+                                + "Confidence: %.1f%%\n\n"
+                                + "LEFT: %.1f%%\n"
+                                + "TOP: %.1f%%\n"
+                                + "RIGHT: %.1f%%\n"
+                                + "BOTTOM: %.1f%%\n\n"
+                                + "PALM DETECTOR: RUNNING",
+                                detection.score * 100f,
+                                detection.left * 100f,
+                                detection.top * 100f,
+                                detection.right * 100f,
+                                detection.bottom * 100f);
+
+                        showStatus(result);
+                    }
+
+                } catch (Exception e) {
+
+                    showStatus(
+                            "PALM PROCESSING ERROR\n\n"
+                            + e.getMessage());
+
+                } finally {
+
+                    if (!capturedFrame.isRecycled()) {
+                        capturedFrame.recycle();
+                    }
+
+                    processingFrame = false;
+                }
+            });
+
+        } catch (Exception e) {
+
+            if (frame != null && !frame.isRecycled()) {
+                frame.recycle();
+            }
+
+            processingFrame = false;
+
+            showStatus(
+                    "FRAME CAPTURE ERROR\n\n"
+                    + e.getMessage());
+        }
+    }
+
+    private boolean isActivityReady() {
+        return !isFinishing() &&
+                cameraView != null &&
+                cameraView.isAvailable();
     }
 
     private void startBackgroundThread() {
@@ -445,6 +580,8 @@ public class GestureActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+
+        cameraRequested = false;
         closeCamera();
 
         if (handEngine != null) {
@@ -467,7 +604,8 @@ public class GestureActivity extends Activity {
         if (requestCode == CAMERA_REQUEST) {
 
             if (grantResults.length > 0 &&
-                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    grantResults[0] ==
+                    PackageManager.PERMISSION_GRANTED) {
 
                 cameraRequested = true;
                 openCamera();

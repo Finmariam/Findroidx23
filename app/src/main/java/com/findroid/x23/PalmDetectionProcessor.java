@@ -71,6 +71,90 @@ public class PalmDetectionProcessor {
         }
     }
 
+    /*
+     * Stores the transformation used to create
+     * the 224 x 224 hand image.
+     */
+
+    public static class HandCrop {
+
+        public final Bitmap bitmap;
+
+        public final float centerX;
+        public final float centerY;
+
+        public final float side;
+        public final float rotation;
+        public final float scale;
+
+        public final int outputSize;
+
+        public HandCrop(
+                Bitmap bitmap,
+                float centerX,
+                float centerY,
+                float side,
+                float rotation,
+                int outputSize) {
+
+            this.bitmap = bitmap;
+            this.centerX = centerX;
+            this.centerY = centerY;
+            this.side = side;
+            this.rotation = rotation;
+            this.outputSize = outputSize;
+            this.scale = outputSize / side;
+        }
+
+        /*
+         * Converts normalized crop coordinates
+         * into normalized original-image coordinates.
+         */
+
+        public float[] toOriginalCoordinates(
+                float x,
+                float y,
+                int imageWidth,
+                int imageHeight) {
+
+            if (imageWidth <= 0 || imageHeight <= 0
+                    || scale <= 0f) {
+
+                return new float[]{0f, 0f};
+            }
+
+            float cropX =
+                    x * outputSize - outputSize / 2f;
+
+            float cropY =
+                    y * outputSize - outputSize / 2f;
+
+            float localX = cropX / scale;
+            float localY = cropY / scale;
+
+            double radians = Math.toRadians(rotation);
+
+            float originalX =
+                    centerX
+                    + (float) (
+                        Math.cos(radians) * localX
+                        + Math.sin(radians) * localY
+                    );
+
+            float originalY =
+                    centerY
+                    + (float) (
+                        -Math.sin(radians) * localX
+                        + Math.cos(radians) * localY
+                    );
+
+            return new float[]{
+                    originalX / imageWidth,
+                    originalY / imageHeight
+            };
+        }
+    }
+
     private static class Anchor {
 
         float x;
@@ -150,15 +234,15 @@ public class PalmDetectionProcessor {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
 
-        float scale = Math.min(
+        float imageScale = Math.min(
                 (float) SIZE / width,
                 (float) SIZE / height);
 
         int resizedWidth =
-                Math.round(width * scale);
+                Math.round(width * imageScale);
 
         int resizedHeight =
-                Math.round(height * scale);
+                Math.round(height * imageScale);
 
         int offsetX =
                 (SIZE - resizedWidth) / 2;
@@ -201,6 +285,7 @@ public class PalmDetectionProcessor {
 
             if (resized != bitmap
                     && !resized.isRecycled()) {
+
                 resized.recycle();
             }
         }
@@ -395,16 +480,26 @@ public class PalmDetectionProcessor {
     }
 
     /*
-     * Create a rotated, expanded hand crop.
-     *
-     * Palm keypoint 0 = wrist.
-     * Palm keypoint 2 = middle finger MCP.
-     *
-     * This follows the MediaPipe ROI orientation
-     * and expansion settings.
+     * Original crop method.
+     * Kept for compatibility with existing code.
      */
 
     public Bitmap createHandCrop(
+            Bitmap source,
+            Detection detection) {
+
+        HandCrop result =
+                createHandCropWithTransform(source, detection);
+
+        return result == null ? null : result.bitmap;
+    }
+
+    /*
+     * Creates a rotated hand crop and stores
+     * the transformation required to reverse it.
+     */
+
+    public HandCrop createHandCropWithTransform(
             Bitmap source,
             Detection detection) {
 
@@ -457,17 +552,11 @@ public class PalmDetectionProcessor {
 
         if (Math.abs(dx) + Math.abs(dy) > 1f) {
 
-            float angle =
-                    (float) Math.toDegrees(
-                            Math.atan2(dy, dx));
+            float angle = (float) Math.toDegrees(
+                    Math.atan2(dy, dx));
 
             rotation = -90f - angle;
         }
-
-        /*
-         * Expand the palm rectangle to include
-         * the complete hand.
-         */
 
         float side =
                 Math.max(boxWidth, boxHeight) * 2.6f;
@@ -476,15 +565,9 @@ public class PalmDetectionProcessor {
             return null;
         }
 
-        /*
-         * Shift the crop toward the fingers.
-         * MediaPipe uses shift_y = -0.5.
-         */
-
         float halfShift = boxHeight * 0.5f;
 
-        double radians =
-                Math.toRadians(rotation);
+        double radians = Math.toRadians(rotation);
 
         centerX +=
                 (float) (Math.sin(radians) * halfShift);
@@ -507,19 +590,17 @@ public class PalmDetectionProcessor {
                     Paint.FILTER_BITMAP_FLAG
                             | Paint.ANTI_ALIAS_FLAG);
 
-            float scale = HAND_SIZE / side;
+            float imageScale = HAND_SIZE / side;
 
             canvas.translate(
                     HAND_SIZE / 2f,
                     HAND_SIZE / 2f);
 
-            canvas.scale(scale, scale);
+            canvas.scale(imageScale, imageScale);
 
             canvas.rotate(rotation);
 
-            canvas.translate(
-                    -centerX,
-                    -centerY);
+            canvas.translate(-centerX, -centerY);
 
             canvas.drawBitmap(
                     source,
@@ -527,7 +608,13 @@ public class PalmDetectionProcessor {
                     0f,
                     paint);
 
-            return output;
+            return new HandCrop(
+                    output,
+                    centerX,
+                    centerY,
+                    side,
+                    rotation,
+                    HAND_SIZE);
 
         } catch (Exception e) {
 
@@ -538,12 +625,6 @@ public class PalmDetectionProcessor {
             return null;
         }
     }
-
-    /*
-     * Weighted Non-Maximum Suppression.
-     * Nearby detections are combined using
-     * their confidence scores as weights.
-     */
 
     private List<Detection> applyNms(
             List<Detection> detections) {

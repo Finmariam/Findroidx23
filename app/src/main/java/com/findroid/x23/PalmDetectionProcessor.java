@@ -7,21 +7,25 @@ import android.graphics.Color;
 import org.tensorflow.lite.Interpreter;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class PalmDetectionProcessor {
 
     private static final int SIZE = 192;
     private static final int ANCHOR_COUNT = 2016;
     private static final float SCORE_THRESHOLD = 0.5f;
+    private static final float NMS_THRESHOLD = 0.3f;
 
     private final Interpreter detector;
     private final List<Anchor> anchors;
 
     public PalmDetectionProcessor(Interpreter detector) {
         if (detector == null) {
-            throw new IllegalArgumentException(
-                    "Palm detector is null");
+            throw new IllegalArgumentException("Palm detector is null");
         }
 
         this.detector = detector;
@@ -29,26 +33,19 @@ public class PalmDetectionProcessor {
 
         if (anchors.size() != ANCHOR_COUNT) {
             throw new IllegalStateException(
-                    "Expected 2016 anchors, found "
-                            + anchors.size());
+                    "Expected 2016 anchors, found " + anchors.size());
         }
     }
 
     public static class Detection {
-
         public float score;
         public float left;
         public float top;
         public float right;
         public float bottom;
 
-        public Detection(
-                float score,
-                float left,
-                float top,
-                float right,
-                float bottom) {
-
+        public Detection(float score, float left, float top,
+                         float right, float bottom) {
             this.score = score;
             this.left = left;
             this.top = top;
@@ -67,19 +64,26 @@ public class PalmDetectionProcessor {
         }
     }
 
-    private List<Anchor> generateAnchors() {
+    private static class Letterbox {
+        float[][][][] input;
+        int resizedWidth;
+        int resizedHeight;
+        int offsetX;
+        int offsetY;
+    }
 
+    private List<Anchor> generateAnchors() {
         List<Anchor> result = new ArrayList<>();
 
         int[] strides = {8, 16, 16, 16};
 
         for (int stride : strides) {
-
             int featureSize =
                     (int) Math.ceil((double) SIZE / stride);
 
-            for (int y = 0; y < featureSize; y++) {
+            int anchorsPerLocation = stride == 8 ? 2 : 6;
 
+            for (int y = 0; y < featureSize; y++) {
                 for (int x = 0; x < featureSize; x++) {
 
                     float centerX =
@@ -88,9 +92,9 @@ public class PalmDetectionProcessor {
                     float centerY =
                             (y + 0.5f) * stride / SIZE;
 
-                    // Two anchors for each location
-                    result.add(new Anchor(centerX, centerY));
-                    result.add(new Anchor(centerX, centerY));
+                    for (int a = 0; a < anchorsPerLocation; a++) {
+                        result.add(new Anchor(centerX, centerY));
+                    }
                 }
             }
         }
@@ -98,8 +102,7 @@ public class PalmDetectionProcessor {
         return result;
     }
 
-    private float[][][][] prepareImage(Bitmap bitmap) {
-
+    private Letterbox prepareImage(Bitmap bitmap) {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
 
@@ -114,22 +117,17 @@ public class PalmDetectionProcessor {
         int offsetY = (SIZE - resizedHeight) / 2;
 
         Bitmap resized = Bitmap.createScaledBitmap(
-                bitmap,
-                resizedWidth,
-                resizedHeight,
-                true);
+                bitmap, resizedWidth, resizedHeight, true);
 
-        float[][][][] input =
-                new float[1][SIZE][SIZE][3];
+        float[][][][] input = new float[1][SIZE][SIZE][3];
 
         for (int y = 0; y < resizedHeight; y++) {
-
             for (int x = 0; x < resizedWidth; x++) {
 
                 int pixel = resized.getPixel(x, y);
 
-                int targetY = y + offsetY;
                 int targetX = x + offsetX;
+                int targetY = y + offsetY;
 
                 input[0][targetY][targetX][0] =
                         Color.red(pixel) / 255.0f;
@@ -146,16 +144,36 @@ public class PalmDetectionProcessor {
             resized.recycle();
         }
 
-        return input;
+        Letterbox result = new Letterbox();
+        result.input = input;
+        result.resizedWidth = resizedWidth;
+        result.resizedHeight = resizedHeight;
+        result.offsetX = offsetX;
+        result.offsetY = offsetY;
+
+        return result;
     }
 
     public Detection detect(Bitmap bitmap) {
+        List<Detection> results = detectAll(bitmap);
 
-        if (bitmap == null) {
+        if (results.isEmpty()) {
             return null;
         }
 
-        float[][][][] input = prepareImage(bitmap);
+        return results.get(0);
+    }
+
+    public List<Detection> detectAll(Bitmap bitmap) {
+        List<Detection> results = new ArrayList<>();
+
+        if (bitmap == null || bitmap.isRecycled()
+                || bitmap.getWidth() <= 0
+                || bitmap.getHeight() <= 0) {
+            return results;
+        }
+
+        Letterbox prepared = prepareImage(bitmap);
 
         float[][][] boxOutput =
                 new float[1][ANCHOR_COUNT][18];
@@ -163,73 +181,146 @@ public class PalmDetectionProcessor {
         float[][][] scoreOutput =
                 new float[1][ANCHOR_COUNT][1];
 
-        java.util.Map<Integer, Object> outputs =
-                new java.util.HashMap<>();
-
+        Map<Integer, Object> outputs = new HashMap<>();
         outputs.put(0, boxOutput);
         outputs.put(1, scoreOutput);
 
         detector.runForMultipleInputsOutputs(
-                new Object[]{input},
+                new Object[]{prepared.input},
                 outputs);
 
-        int bestIndex = -1;
-        float bestScore = SCORE_THRESHOLD;
-
         for (int i = 0; i < ANCHOR_COUNT; i++) {
-
             float rawScore = scoreOutput[0][i][0];
 
             float score = (float) (
                     1.0 / (1.0 + Math.exp(-rawScore)));
 
-            if (score > bestScore) {
-                bestScore = score;
-                bestIndex = i;
+            if (score < SCORE_THRESHOLD) {
+                continue;
+            }
+
+            Detection detection = decodeDetection(
+                    boxOutput[0][i],
+                    anchors.get(i),
+                    score,
+                    prepared);
+
+            if (detection != null) {
+                results.add(detection);
             }
         }
 
-        if (bestIndex < 0) {
-            return null;
-        }
-
-        return decodeDetection(
-                boxOutput[0][bestIndex],
-                anchors.get(bestIndex),
-                bestScore,
-                bitmap.getWidth(),
-                bitmap.getHeight());
+        return applyNms(results);
     }
 
     private Detection decodeDetection(
             float[] values,
             Anchor anchor,
             float score,
-            int imageWidth,
-            int imageHeight) {
+            Letterbox prepared) {
 
-        // MediaPipe reverse_output_order = true
-        float centerX =
-                values[1] / SIZE + anchor.x;
+        // MediaPipe YXHW output with reverse_output_order=true.
+        float centerX = values[0] / SIZE + anchor.x;
+        float centerY = values[1] / SIZE + anchor.y;
 
-        float centerY =
-                values[0] / SIZE + anchor.y;
+        float boxWidth = values[2] / SIZE;
+        float boxHeight = values[3] / SIZE;
 
-        float boxWidth = values[3] / SIZE;
-        float boxHeight = values[2] / SIZE;
+        if (boxWidth <= 0 || boxHeight <= 0) {
+            return null;
+        }
 
         float left = centerX - boxWidth / 2f;
         float right = centerX + boxWidth / 2f;
-
         float top = centerY - boxHeight / 2f;
         float bottom = centerY + boxHeight / 2f;
 
+        // Remove letterbox padding and restore original image coordinates.
+        left = (left * SIZE - prepared.offsetX)
+                / prepared.resizedWidth;
+
+        right = (right * SIZE - prepared.offsetX)
+                / prepared.resizedWidth;
+
+        top = (top * SIZE - prepared.offsetY)
+                / prepared.resizedHeight;
+
+        bottom = (bottom * SIZE - prepared.offsetY)
+                / prepared.resizedHeight;
+
+        left = clamp(left);
+        right = clamp(right);
+        top = clamp(top);
+        bottom = clamp(bottom);
+
+        if (right <= left || bottom <= top) {
+            return null;
+        }
+
         return new Detection(
-                score,
-                clamp(left),
-                clamp(top),
-                clamp(right),
-                clamp(bottom));
+                score, left, top, right, bottom);
+    }
+
+    private List<Detection> applyNms(
+            List<Detection> detections) {
+
+        List<Detection> selected = new ArrayList<>();
+
+        Collections.sort(
+                detections,
+                new Comparator<Detection>() {
+                    @Override
+                    public int compare(Detection a, Detection b) {
+                        return Float.compare(b.score, a.score);
+                    }
+                });
+
+        for (Detection candidate : detections) {
+            boolean overlaps = false;
+
+            for (Detection accepted : selected) {
+                if (intersectionOverUnion(
+                        candidate, accepted) > NMS_THRESHOLD) {
+                    overlaps = true;
+                    break;
+                }
+            }
+
+            if (!overlaps) {
+                selected.add(candidate);
+            }
+        }
+
+        return selected;
+    }
+
+    private float intersectionOverUnion(
+            Detection a, Detection b) {
+
+        float left = Math.max(a.left, b.left);
+        float top = Math.max(a.top, b.top);
+        float right = Math.min(a.right, b.right);
+        float bottom = Math.min(a.bottom, b.bottom);
+
+        float intersectionWidth = Math.max(0f, right - left);
+        float intersectionHeight = Math.max(0f, bottom - top);
+
+        float intersection =
+                intersectionWidth * intersectionHeight;
+
+        float areaA =
+                (a.right - a.left) * (a.bottom - a.top);
+
+        float areaB =
+                (b.right - b.left) * (b.bottom - b.top);
+
+        float union = areaA + areaB - intersection;
+
+        if (union <= 0f) {
+            return 0f;
+        }
+
+        return intersection / union;
     }
 
     private float clamp(float value) {

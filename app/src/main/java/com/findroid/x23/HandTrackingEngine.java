@@ -2,6 +2,7 @@
 package com.findroid.x23;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 
 import org.tensorflow.lite.Interpreter;
 import org.tensorflow.lite.Tensor;
@@ -11,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.List;
 
 public class HandTrackingEngine {
 
@@ -19,10 +21,13 @@ public class HandTrackingEngine {
     private Interpreter gestureEmbedder;
     private Interpreter gestureClassifier;
 
+    private PalmDetectionProcessor palmProcessor;
+
     private boolean ready = false;
 
     private ByteBuffer loadModel(
-            Context context, String filename) throws Exception {
+            Context context,
+            String filename) throws Exception {
 
         InputStream input =
                 context.getAssets().open(filename);
@@ -33,11 +38,13 @@ public class HandTrackingEngine {
         byte[] data = new byte[8192];
         int count;
 
-        while ((count = input.read(data)) != -1) {
-            output.write(data, 0, count);
+        try {
+            while ((count = input.read(data)) != -1) {
+                output.write(data, 0, count);
+            }
+        } finally {
+            input.close();
         }
-
-        input.close();
 
         ByteBuffer buffer = ByteBuffer.allocateDirect(
                 output.size());
@@ -49,35 +56,102 @@ public class HandTrackingEngine {
         return buffer;
     }
 
-    public boolean initialize(Context context) {
+    public synchronized boolean initialize(Context context) {
 
         close();
 
         try {
+
             palmDetector = new Interpreter(
-                    loadModel(context, "hand_detection.tflite"));
+                    loadModel(
+                            context,
+                            "hand_detection.tflite"));
 
             handLandmarker = new Interpreter(
-                    loadModel(context, "hand_landmark_full.tflite"));
+                    loadModel(
+                            context,
+                            "hand_landmark_full.tflite"));
 
             gestureEmbedder = new Interpreter(
-                    loadModel(context, "gesture_embedder.tflite"));
+                    loadModel(
+                            context,
+                            "gesture_embedder.tflite"));
 
             gestureClassifier = new Interpreter(
-                    loadModel(context,
+                    loadModel(
+                            context,
                             "canned_gesture_classifier.tflite"));
 
+            // Connect the palm detector processor.
+            palmProcessor =
+                    new PalmDetectionProcessor(palmDetector);
+
+            if (palmProcessor.getAnchorCount() != 2016) {
+                throw new IllegalStateException(
+                        "Palm detector anchor count is incorrect");
+            }
+
             ready = true;
+
             return true;
 
         } catch (Exception e) {
+
             close();
+
             return false;
         }
     }
 
-    public boolean isReady() {
+    public synchronized boolean isReady() {
         return ready;
+    }
+
+    // Check whether palm detection is connected.
+    public synchronized boolean isPalmDetectionReady() {
+
+        return ready
+                && palmProcessor != null;
+    }
+
+    // Get the number of generated palm detector anchors.
+    public synchronized int getPalmAnchorCount() {
+
+        if (palmProcessor == null) {
+            return 0;
+        }
+
+        return palmProcessor.getAnchorCount();
+    }
+
+    // Detect the strongest palm in a camera bitmap.
+    public synchronized PalmDetectionProcessor.Detection
+    detectPalm(Bitmap bitmap) {
+
+        if (!ready || palmProcessor == null) {
+            return null;
+        }
+
+        if (bitmap == null || bitmap.isRecycled()) {
+            return null;
+        }
+
+        return palmProcessor.detect(bitmap);
+    }
+
+    // Detect all palms in a camera bitmap.
+    public synchronized List<PalmDetectionProcessor.Detection>
+    detectPalms(Bitmap bitmap) {
+
+        if (!ready || palmProcessor == null) {
+            return java.util.Collections.emptyList();
+        }
+
+        if (bitmap == null || bitmap.isRecycled()) {
+            return java.util.Collections.emptyList();
+        }
+
+        return palmProcessor.detectAll(bitmap);
     }
 
     private String inspectTensor(
@@ -134,7 +208,7 @@ public class HandTrackingEngine {
         return report.toString();
     }
 
-    public String getStatus() {
+    public synchronized String getStatus() {
 
         if (!ready) {
             return "HAND AI ENGINE NOT READY";
@@ -142,13 +216,20 @@ public class HandTrackingEngine {
 
         return "FINDROID X23 AI ENGINE READY\n\n"
                 + "PALM DETECTOR: ONLINE\n"
+                + "PALM PROCESSOR: "
+                + (palmProcessor != null
+                        ? "CONNECTED" : "OFFLINE")
+                + "\n"
+                + "PALM ANCHORS: "
+                + getPalmAnchorCount()
+                + "\n"
                 + "HAND LANDMARKS: ONLINE\n"
                 + "GESTURE EMBEDDER: ONLINE\n"
                 + "GESTURE CLASSIFIER: ONLINE\n\n"
                 + "WAITING FOR CAMERA FRAMES";
     }
 
-    public String getModelInformation() {
+    public synchronized String getModelInformation() {
 
         if (!ready) {
             return "AI ENGINE NOT INITIALIZED";
@@ -157,23 +238,43 @@ public class HandTrackingEngine {
         StringBuilder report = new StringBuilder();
 
         report.append(inspectModel(
-                "PALM DETECTOR", palmDetector));
+                "PALM DETECTOR",
+                palmDetector));
 
         report.append(inspectModel(
-                "HAND LANDMARK MODEL", handLandmarker));
+                "HAND LANDMARK MODEL",
+                handLandmarker));
 
         report.append(inspectModel(
-                "GESTURE EMBEDDER", gestureEmbedder));
+                "GESTURE EMBEDDER",
+                gestureEmbedder));
 
         report.append(inspectModel(
-                "GESTURE CLASSIFIER", gestureClassifier));
+                "GESTURE CLASSIFIER",
+                gestureClassifier));
+
+        report.append("========== PALM PROCESSOR ==========\n\n");
+
+        report.append("Processor: ")
+                .append(palmProcessor != null
+                        ? "CONNECTED" : "OFFLINE")
+                .append("\n");
+
+        report.append("Anchor count: ")
+                .append(getPalmAnchorCount())
+                .append("\n");
+
+        report.append("Detection threshold: 0.5\n");
+        report.append("NMS threshold: 0.3\n");
 
         return report.toString();
     }
 
-    public void close() {
+    public synchronized void close() {
 
         ready = false;
+
+        palmProcessor = null;
 
         if (palmDetector != null) {
             palmDetector.close();

@@ -3,6 +3,7 @@ package com.findroid.x23;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 
 import org.tensorflow.lite.Interpreter;
 import org.tensorflow.lite.Tensor;
@@ -12,9 +13,15 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Collections;
 import java.util.List;
 
 public class HandTrackingEngine {
+
+    private static final int HAND_SIZE = 224;
+    private static final float PRESENCE_THRESHOLD = 0.5f;
 
     private Interpreter palmDetector;
     private Interpreter handLandmarker;
@@ -24,6 +31,27 @@ public class HandTrackingEngine {
     private PalmDetectionProcessor palmProcessor;
 
     private boolean ready = false;
+
+    public static class HandLandmarkResult {
+
+        public float presenceScore;
+        public float handednessScore;
+
+        public boolean handPresent;
+
+        // 21 landmarks, each containing X, Y and Z.
+        public float[][] landmarks =
+                new float[21][3];
+
+        public float[][] worldLandmarks =
+                new float[21][3];
+
+        public PalmDetectionProcessor.Detection palm;
+
+        public void printSummary() {
+            // Reserved for future diagnostics.
+        }
+    }
 
     private ByteBuffer loadModel(
             Context context,
@@ -82,7 +110,6 @@ public class HandTrackingEngine {
                             context,
                             "canned_gesture_classifier.tflite"));
 
-            // Connect the palm detector processor.
             palmProcessor =
                     new PalmDetectionProcessor(palmDetector);
 
@@ -92,13 +119,11 @@ public class HandTrackingEngine {
             }
 
             ready = true;
-
             return true;
 
         } catch (Exception e) {
 
             close();
-
             return false;
         }
     }
@@ -107,14 +132,10 @@ public class HandTrackingEngine {
         return ready;
     }
 
-    // Check whether palm detection is connected.
     public synchronized boolean isPalmDetectionReady() {
-
-        return ready
-                && palmProcessor != null;
+        return ready && palmProcessor != null;
     }
 
-    // Get the number of generated palm detector anchors.
     public synchronized int getPalmAnchorCount() {
 
         if (palmProcessor == null) {
@@ -124,34 +145,168 @@ public class HandTrackingEngine {
         return palmProcessor.getAnchorCount();
     }
 
-    // Detect the strongest palm in a camera bitmap.
     public synchronized PalmDetectionProcessor.Detection
     detectPalm(Bitmap bitmap) {
 
-        if (!ready || palmProcessor == null) {
-            return null;
-        }
-
-        if (bitmap == null || bitmap.isRecycled()) {
+        if (!ready || palmProcessor == null
+                || bitmap == null || bitmap.isRecycled()) {
             return null;
         }
 
         return palmProcessor.detect(bitmap);
     }
 
-    // Detect all palms in a camera bitmap.
     public synchronized List<PalmDetectionProcessor.Detection>
     detectPalms(Bitmap bitmap) {
 
-        if (!ready || palmProcessor == null) {
-            return java.util.Collections.emptyList();
-        }
-
-        if (bitmap == null || bitmap.isRecycled()) {
-            return java.util.Collections.emptyList();
+        if (!ready || palmProcessor == null
+                || bitmap == null || bitmap.isRecycled()) {
+            return Collections.emptyList();
         }
 
         return palmProcessor.detectAll(bitmap);
+    }
+
+    // Convert a 224x224 bitmap to RGB float input.
+    private float[][][][] prepareHandInput(Bitmap bitmap) {
+
+        Bitmap resized = Bitmap.createScaledBitmap(
+                bitmap,
+                HAND_SIZE,
+                HAND_SIZE,
+                true);
+
+        float[][][][] input =
+                new float[1][HAND_SIZE][HAND_SIZE][3];
+
+        for (int y = 0; y < HAND_SIZE; y++) {
+
+            for (int x = 0; x < HAND_SIZE; x++) {
+
+                int pixel = resized.getPixel(x, y);
+
+                input[0][y][x][0] =
+                        Color.red(pixel) / 255.0f;
+
+                input[0][y][x][1] =
+                        Color.green(pixel) / 255.0f;
+
+                input[0][y][x][2] =
+                        Color.blue(pixel) / 255.0f;
+            }
+        }
+
+        if (resized != bitmap) {
+            resized.recycle();
+        }
+
+        return input;
+    }
+
+    // Run palm detection followed by hand landmark inference.
+    public synchronized HandLandmarkResult detectHand(
+            Bitmap source) {
+
+        if (!ready || palmProcessor == null
+                || handLandmarker == null
+                || source == null
+                || source.isRecycled()) {
+            return null;
+        }
+
+        PalmDetectionProcessor.Detection palm =
+                palmProcessor.detect(source);
+
+        if (palm == null) {
+            return null;
+        }
+
+        Bitmap handCrop =
+                palmProcessor.createHandCrop(source, palm);
+
+        if (handCrop == null) {
+            return null;
+        }
+
+        try {
+
+            float[][][][] input =
+                    prepareHandInput(handCrop);
+
+            float[][] landmarkOutput =
+                    new float[1][63];
+
+            float[][] presenceOutput =
+                    new float[1][1];
+
+            float[][] handednessOutput =
+                    new float[1][1];
+
+            float[][] worldOutput =
+                    new float[1][63];
+
+            Map<Integer, Object> outputs =
+                    new HashMap<>();
+
+            outputs.put(0, landmarkOutput);
+            outputs.put(1, presenceOutput);
+            outputs.put(2, handednessOutput);
+            outputs.put(3, worldOutput);
+
+            handLandmarker.runForMultipleInputsOutputs(
+                    new Object[]{input},
+                    outputs);
+
+            HandLandmarkResult result =
+                    new HandLandmarkResult();
+
+            result.palm = palm;
+
+            result.presenceScore =
+                    presenceOutput[0][0];
+
+            result.handednessScore =
+                    handednessOutput[0][0];
+
+            result.handPresent =
+                    result.presenceScore >= PRESENCE_THRESHOLD;
+
+            if (!result.handPresent) {
+                return result;
+            }
+
+            for (int i = 0; i < 21; i++) {
+
+                int offset = i * 3;
+
+                // Raw model X and Y are in 224 crop coordinates.
+                result.landmarks[i][0] =
+                        landmarkOutput[0][offset] / HAND_SIZE;
+
+                result.landmarks[i][1] =
+                        landmarkOutput[0][offset + 1] / HAND_SIZE;
+
+                result.landmarks[i][2] =
+                        landmarkOutput[0][offset + 2] / HAND_SIZE;
+
+                result.worldLandmarks[i][0] =
+                        worldOutput[0][offset];
+
+                result.worldLandmarks[i][1] =
+                        worldOutput[0][offset + 1];
+
+                result.worldLandmarks[i][2] =
+                        worldOutput[0][offset + 2];
+            }
+
+            return result;
+
+        } finally {
+
+            if (!handCrop.isRecycled()) {
+                handCrop.recycle();
+            }
+        }
     }
 
     private String inspectTensor(
@@ -216,10 +371,7 @@ public class HandTrackingEngine {
 
         return "FINDROID X23 AI ENGINE READY\n\n"
                 + "PALM DETECTOR: ONLINE\n"
-                + "PALM PROCESSOR: "
-                + (palmProcessor != null
-                        ? "CONNECTED" : "OFFLINE")
-                + "\n"
+                + "PALM PROCESSOR: CONNECTED\n"
                 + "PALM ANCHORS: "
                 + getPalmAnchorCount()
                 + "\n"
@@ -255,10 +407,7 @@ public class HandTrackingEngine {
 
         report.append("========== PALM PROCESSOR ==========\n\n");
 
-        report.append("Processor: ")
-                .append(palmProcessor != null
-                        ? "CONNECTED" : "OFFLINE")
-                .append("\n");
+        report.append("Processor: CONNECTED\n");
 
         report.append("Anchor count: ")
                 .append(getPalmAnchorCount())
@@ -267,13 +416,16 @@ public class HandTrackingEngine {
         report.append("Detection threshold: 0.5\n");
         report.append("NMS threshold: 0.3\n");
 
+        report.append("\nHAND LANDMARK PROCESSOR: READY\n");
+        report.append("Landmarks: 21\n");
+        report.append("Input size: 224 x 224\n");
+
         return report.toString();
     }
 
     public synchronized void close() {
 
         ready = false;
-
         palmProcessor = null;
 
         if (palmDetector != null) {

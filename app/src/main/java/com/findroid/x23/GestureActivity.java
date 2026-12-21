@@ -17,6 +17,7 @@ import android.view.TextureView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.view.ViewGroup;
 
 import java.util.Arrays;
 
@@ -33,6 +34,8 @@ public class GestureActivity extends Activity {
 
     private Handler backgroundHandler;
     private HandlerThread backgroundThread;
+
+    private HandTrackingEngine handEngine;
 
     private volatile boolean cameraRequested = false;
     private volatile boolean cameraOpening = false;
@@ -102,13 +105,12 @@ public class GestureActivity extends Activity {
 
         LinearLayout.LayoutParams cameraParams =
                 new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
                         0, 1f);
 
         status = new TextView(this);
-        status.setText("CAMERA STANDBY");
         status.setTextColor(Color.GREEN);
-        status.setTextSize(16);
+        status.setTextSize(13);
         status.setGravity(Gravity.CENTER);
         status.setPadding(5, 15, 5, 15);
 
@@ -138,8 +140,13 @@ public class GestureActivity extends Activity {
 
         setContentView(layout);
 
-        // Test both TensorFlow Lite hand models.
-        showStatus(HandModelLoader.checkModels(this));
+        handEngine = new HandTrackingEngine();
+
+        if (handEngine.initialize(this)) {
+            showStatus(handEngine.getModelInformation());
+        } else {
+            showStatus("AI ENGINE INITIALIZATION FAILED");
+        }
 
         cameraView.setSurfaceTextureListener(textureListener);
     }
@@ -318,7 +325,10 @@ public class GestureActivity extends Activity {
                                 null,
                                 backgroundHandler);
 
-                        showStatus("FRONT CAMERA ACTIVE");
+                        showStatus(
+                                "FRONT CAMERA ACTIVE\n"
+                                + "AI MODELS READY\n"
+                                + "WAITING FOR HAND DETECTION");
 
                     } catch (Exception e) {
                         showStatus("PREVIEW ERROR: " + e.getMessage());
@@ -412,6 +422,18 @@ public class GestureActivity extends Activity {
         stopBackgroundThread();
 
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeCamera();
+
+        if (handEngine != null) {
+            handEngine.close();
+            handEngine = null;
+        }
+
+        super.onDestroy();
     }
 
     @Override

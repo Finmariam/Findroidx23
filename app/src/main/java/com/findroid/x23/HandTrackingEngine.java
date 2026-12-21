@@ -4,6 +4,7 @@ package com.findroid.x23;
 import android.content.Context;
 
 import org.tensorflow.lite.Interpreter;
+import org.tensorflow.lite.Tensor;
 
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
@@ -67,11 +68,9 @@ public class HandTrackingEngine {
                             "canned_gesture_classifier.tflite"));
 
             ready = true;
-
             return true;
 
         } catch (Exception e) {
-
             close();
             return false;
         }
@@ -79,6 +78,60 @@ public class HandTrackingEngine {
 
     public boolean isReady() {
         return ready;
+    }
+
+    private String inspectTensor(
+            String direction,
+            int index,
+            Tensor tensor) {
+
+        Tensor.QuantizationParams quant =
+                tensor.quantizationParams();
+
+        return direction + " " + index
+                + "\nShape: "
+                + Arrays.toString(tensor.shape())
+                + "\nType: " + tensor.dataType()
+                + "\nQuantization scale: "
+                + quant.getScale()
+                + "\nQuantization zero point: "
+                + quant.getZeroPoint()
+                + "\n\n";
+    }
+
+    private String inspectModel(
+            String name,
+            Interpreter interpreter) {
+
+        StringBuilder report = new StringBuilder();
+
+        report.append("========== ")
+                .append(name)
+                .append(" ==========\n\n");
+
+        report.append("INPUTS\n");
+
+        for (int i = 0;
+             i < interpreter.getInputTensorCount(); i++) {
+
+            report.append(inspectTensor(
+                    "Input",
+                    i,
+                    interpreter.getInputTensor(i)));
+        }
+
+        report.append("OUTPUTS\n");
+
+        for (int i = 0;
+             i < interpreter.getOutputTensorCount(); i++) {
+
+            report.append(inspectTensor(
+                    "Output",
+                    i,
+                    interpreter.getOutputTensor(i)));
+        }
+
+        return report.toString();
     }
 
     public String getStatus() {
@@ -101,18 +154,21 @@ public class HandTrackingEngine {
             return "AI ENGINE NOT INITIALIZED";
         }
 
-        return "PALM DETECTOR\n"
-                + Arrays.toString(
-                        palmDetector.getInputTensor(0).shape())
-                + "\n\nHAND LANDMARK MODEL\n"
-                + Arrays.toString(
-                        handLandmarker.getInputTensor(0).shape())
-                + "\n\nGESTURE EMBEDDER\n"
-                + Arrays.toString(
-                        gestureEmbedder.getInputTensor(0).shape())
-                + "\n\nGESTURE CLASSIFIER\n"
-                + Arrays.toString(
-                        gestureClassifier.getInputTensor(0).shape());
+        StringBuilder report = new StringBuilder();
+
+        report.append(inspectModel(
+                "PALM DETECTOR", palmDetector));
+
+        report.append(inspectModel(
+                "HAND LANDMARK MODEL", handLandmarker));
+
+        report.append(inspectModel(
+                "GESTURE EMBEDDER", gestureEmbedder));
+
+        report.append(inspectModel(
+                "GESTURE CLASSIFIER", gestureClassifier));
+
+        return report.toString();
     }
 
     public void close() {

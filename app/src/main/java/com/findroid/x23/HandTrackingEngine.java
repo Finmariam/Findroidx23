@@ -53,10 +53,18 @@ public class HandTrackingEngine {
         public float handednessScore;
         public boolean handPresent;
 
+        // Landmarks mapped to original camera coordinates.
         public float[][] landmarks =
                 new float[LANDMARK_COUNT][3];
 
         public float[][] worldLandmarks =
+                new float[LANDMARK_COUNT][3];
+
+        // Landmarks kept in the 224 x 224 crop coordinate system.
+        public float[][] gestureLandmarks =
+                new float[LANDMARK_COUNT][3];
+
+        public float[][] gestureWorldLandmarks =
                 new float[LANDMARK_COUNT][3];
 
         public PalmDetectionProcessor.Detection palm;
@@ -249,33 +257,47 @@ public class HandTrackingEngine {
     }
 
     /*
-     * MediaPipe WorldLandmarkProjectionCalculator.
+     * MediaPipe-style object normalization.
      *
-     * Rotation is supplied in radians.
-     * X and Y are rotated.
-     * Z remains unchanged.
+     * Landmark 0 becomes the origin.
+     * X, Y and Z are divided by the largest X/Y range.
      */
-    private void projectWorldLandmarks(
-            float[][] source,
-            float[][] destination,
-            float rotationRadians) {
+    private void normalizeLandmarks(float[][] landmarks) {
 
-        float cosine = (float) Math.cos(rotationRadians);
-        float sine = (float) Math.sin(rotationRadians);
+        float originX = landmarks[0][0];
+        float originY = landmarks[0][1];
+        float originZ = landmarks[0][2];
+
+        float minX = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+
+        float minY = Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
 
         for (int i = 0; i < LANDMARK_COUNT; i++) {
 
-            float x = source[i][0];
-            float y = source[i][1];
-            float z = source[i][2];
+            landmarks[i][0] -= originX;
+            landmarks[i][1] -= originY;
+            landmarks[i][2] -= originZ;
 
-            destination[i][0] =
-                    cosine * x - sine * y;
+            minX = Math.min(minX, landmarks[i][0]);
+            maxX = Math.max(maxX, landmarks[i][0]);
 
-            destination[i][1] =
-                    sine * x + cosine * y;
+            minY = Math.min(minY, landmarks[i][1]);
+            maxY = Math.max(maxY, landmarks[i][1]);
+        }
 
-            destination[i][2] = z;
+        float rangeX = maxX - minX;
+        float rangeY = maxY - minY;
+
+        float scale =
+                Math.max(rangeX, rangeY) + 0.00001f;
+
+        for (int i = 0; i < LANDMARK_COUNT; i++) {
+
+            landmarks[i][0] /= scale;
+            landmarks[i][1] /= scale;
+            landmarks[i][2] /= scale;
         }
     }
 
@@ -361,6 +383,7 @@ public class HandTrackingEngine {
                         (landmarkOutput[0][offset + 2]
                                 / HAND_SIZE) * 0.4f;
 
+                // Original camera coordinates for display.
                 float[] originalCoordinates =
                         handCrop.toOriginalCoordinates(
                                 cropX,
@@ -376,6 +399,12 @@ public class HandTrackingEngine {
 
                 result.landmarks[i][2] = cropZ;
 
+                // Crop coordinates for gesture recognition.
+                result.gestureLandmarks[i][0] = cropX;
+                result.gestureLandmarks[i][1] = cropY;
+                result.gestureLandmarks[i][2] = cropZ;
+
+                // Preserve raw world coordinates.
                 result.worldLandmarks[i][0] =
                         worldOutput[0][offset];
 
@@ -384,29 +413,15 @@ public class HandTrackingEngine {
 
                 result.worldLandmarks[i][2] =
                         worldOutput[0][offset + 2];
-            }
 
-            // Convert the crop rotation from degrees to radians.
-            float rotationRadians =
-                    (float) Math.toRadians(handCrop.rotation);
+                result.gestureWorldLandmarks[i][0] =
+                        worldOutput[0][offset];
 
-            // Apply MediaPipe world landmark projection.
-            float[][] projectedWorld =
-                    new float[LANDMARK_COUNT][3];
+                result.gestureWorldLandmarks[i][1] =
+                        worldOutput[0][offset + 1];
 
-            projectWorldLandmarks(
-                    result.worldLandmarks,
-                    projectedWorld,
-                    rotationRadians);
-
-            for (int i = 0; i < LANDMARK_COUNT; i++) {
-
-                System.arraycopy(
-                        projectedWorld[i],
-                        0,
-                        result.worldLandmarks[i],
-                        0,
-                        3);
+                result.gestureWorldLandmarks[i][2] =
+                        worldOutput[0][offset + 2];
             }
 
             return result;
@@ -462,12 +477,16 @@ public class HandTrackingEngine {
                 for (int j = 0; j < 3; j++) {
 
                     screenInput[0][i][j] =
-                            hand.landmarks[i][j];
+                            hand.gestureLandmarks[i][j];
 
                     worldInput[0][i][j] =
-                            hand.worldLandmarks[i][j];
+                            hand.gestureWorldLandmarks[i][j];
                 }
             }
+
+            // Normalize screen and world landmarks separately.
+            normalizeLandmarks(screenInput[0]);
+            normalizeLandmarks(worldInput[0]);
 
             handednessInput[0][0] =
                     hand.handednessScore;
@@ -665,11 +684,12 @@ public class HandTrackingEngine {
         report.append("Screen Z normalization: 0.4\n");
 
         report.append(
-                "\nWORLD LANDMARK PROJECTION: READY\n");
+                "\nGESTURE LANDMARK NORMALIZATION: READY\n");
 
-        report.append("Rotation: ROI rotation in radians\n");
-        report.append("X/Y: rotated\n");
-        report.append("Z: unchanged\n");
+        report.append("Screen landmarks: crop coordinates\n");
+        report.append("World landmarks: raw crop model output\n");
+        report.append("Origin: landmark 0\n");
+        report.append("Scale: maximum X/Y range\n");
 
         report.append(
                 "\nGESTURE PROCESSOR: READY\n");

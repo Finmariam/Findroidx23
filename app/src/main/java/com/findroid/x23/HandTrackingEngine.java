@@ -51,7 +51,6 @@ public class HandTrackingEngine {
 
         public float presenceScore;
         public float handednessScore;
-
         public boolean handPresent;
 
         public float[][] landmarks =
@@ -122,24 +121,16 @@ public class HandTrackingEngine {
                     context.getApplicationContext();
 
             palmDetector = new Interpreter(
-                    loadModel(
-                            appContext,
-                            "hand_detection.tflite"));
+                    loadModel(appContext, "hand_detection.tflite"));
 
             handLandmarker = new Interpreter(
-                    loadModel(
-                            appContext,
-                            "hand_landmark_full.tflite"));
+                    loadModel(appContext, "hand_landmark_full.tflite"));
 
             gestureEmbedder = new Interpreter(
-                    loadModel(
-                            appContext,
-                            "gesture_embedder.tflite"));
+                    loadModel(appContext, "gesture_embedder.tflite"));
 
             gestureClassifier = new Interpreter(
-                    loadModel(
-                            appContext,
-                            "canned_gesture_classifier.tflite"));
+                    loadModel(appContext, "canned_gesture_classifier.tflite"));
 
             palmProcessor =
                     new PalmDetectionProcessor(palmDetector);
@@ -257,6 +248,37 @@ public class HandTrackingEngine {
         return input;
     }
 
+    /*
+     * MediaPipe WorldLandmarkProjectionCalculator.
+     *
+     * Rotation is supplied in radians.
+     * X and Y are rotated.
+     * Z remains unchanged.
+     */
+    private void projectWorldLandmarks(
+            float[][] source,
+            float[][] destination,
+            float rotationRadians) {
+
+        float cosine = (float) Math.cos(rotationRadians);
+        float sine = (float) Math.sin(rotationRadians);
+
+        for (int i = 0; i < LANDMARK_COUNT; i++) {
+
+            float x = source[i][0];
+            float y = source[i][1];
+            float z = source[i][2];
+
+            destination[i][0] =
+                    cosine * x - sine * y;
+
+            destination[i][1] =
+                    sine * x + cosine * y;
+
+            destination[i][2] = z;
+        }
+    }
+
     public synchronized HandLandmarkResult detectHand(
             Bitmap source) {
 
@@ -362,6 +384,29 @@ public class HandTrackingEngine {
 
                 result.worldLandmarks[i][2] =
                         worldOutput[0][offset + 2];
+            }
+
+            // Convert the crop rotation from degrees to radians.
+            float rotationRadians =
+                    (float) Math.toRadians(handCrop.rotation);
+
+            // Apply MediaPipe world landmark projection.
+            float[][] projectedWorld =
+                    new float[LANDMARK_COUNT][3];
+
+            projectWorldLandmarks(
+                    result.worldLandmarks,
+                    projectedWorld,
+                    rotationRadians);
+
+            for (int i = 0; i < LANDMARK_COUNT; i++) {
+
+                System.arraycopy(
+                        projectedWorld[i],
+                        0,
+                        result.worldLandmarks[i],
+                        0,
+                        3);
             }
 
             return result;
@@ -605,7 +650,6 @@ public class HandTrackingEngine {
                 "========== PALM PROCESSOR ==========\n\n");
 
         report.append("Processor: CONNECTED\n");
-
         report.append("Anchor count: ")
                 .append(getPalmAnchorCount())
                 .append("\n");
@@ -619,6 +663,13 @@ public class HandTrackingEngine {
         report.append("Landmarks: 21\n");
         report.append("Input size: 224 x 224\n");
         report.append("Screen Z normalization: 0.4\n");
+
+        report.append(
+                "\nWORLD LANDMARK PROJECTION: READY\n");
+
+        report.append("Rotation: ROI rotation in radians\n");
+        report.append("X/Y: rotated\n");
+        report.append("Z: unchanged\n");
 
         report.append(
                 "\nGESTURE PROCESSOR: READY\n");

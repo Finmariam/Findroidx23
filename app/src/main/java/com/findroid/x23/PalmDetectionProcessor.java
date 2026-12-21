@@ -2,7 +2,9 @@
 package com.findroid.x23;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 
 import org.tensorflow.lite.Interpreter;
 
@@ -19,6 +21,8 @@ public class PalmDetectionProcessor {
     private static final int ANCHOR_COUNT = 2016;
     private static final float SCORE_THRESHOLD = 0.5f;
     private static final float NMS_THRESHOLD = 0.3f;
+
+    private static final int HAND_SIZE = 224;
 
     private final Interpreter detector;
     private final List<Anchor> anchors;
@@ -43,10 +47,15 @@ public class PalmDetectionProcessor {
     public static class Detection {
 
         public float score;
+
         public float left;
         public float top;
         public float right;
         public float bottom;
+
+        // Seven palm keypoints.
+        public final float[] keypointX = new float[7];
+        public final float[] keypointY = new float[7];
 
         public Detection(
                 float score,
@@ -85,7 +94,6 @@ public class PalmDetectionProcessor {
         int offsetY;
     }
 
-    // Generate the 2016 MediaPipe palm detector anchors.
     private List<Anchor> generateAnchors() {
 
         List<Anchor> result = new ArrayList<>();
@@ -138,7 +146,6 @@ public class PalmDetectionProcessor {
         return result;
     }
 
-    // Resize image while preserving its aspect ratio.
     private Letterbox prepareImage(Bitmap bitmap) {
 
         int width = bitmap.getWidth();
@@ -196,17 +203,14 @@ public class PalmDetectionProcessor {
         Letterbox result = new Letterbox();
 
         result.input = input;
-
         result.resizedWidth = resizedWidth;
         result.resizedHeight = resizedHeight;
-
         result.offsetX = offsetX;
         result.offsetY = offsetY;
 
         return result;
     }
 
-    // Return the highest-confidence palm detection.
     public Detection detect(Bitmap bitmap) {
 
         List<Detection> results = detectAll(bitmap);
@@ -218,7 +222,6 @@ public class PalmDetectionProcessor {
         return results.get(0);
     }
 
-    // Detect all palms and remove overlapping detections.
     public List<Detection> detectAll(Bitmap bitmap) {
 
         List<Detection> results = new ArrayList<>();
@@ -285,14 +288,12 @@ public class PalmDetectionProcessor {
         return (float) (exp / (1.0 + exp));
     }
 
-    // Decode MediaPipe bounding box coordinates.
     private Detection decodeDetection(
             float[] values,
             Anchor anchor,
             float score,
             Letterbox prepared) {
 
-        // reverse_output_order = true
         float centerX =
                 values[0] / SIZE + anchor.x;
 
@@ -321,18 +322,11 @@ public class PalmDetectionProcessor {
         float bottom =
                 centerY + boxHeight / 2f;
 
-        // Remove letterbox padding.
-        left = (left * SIZE - prepared.offsetX)
-                / prepared.resizedWidth;
+        left = removePaddingX(left, prepared);
+        right = removePaddingX(right, prepared);
 
-        right = (right * SIZE - prepared.offsetX)
-                / prepared.resizedWidth;
-
-        top = (top * SIZE - prepared.offsetY)
-                / prepared.resizedHeight;
-
-        bottom = (bottom * SIZE - prepared.offsetY)
-                / prepared.resizedHeight;
+        top = removePaddingY(top, prepared);
+        bottom = removePaddingY(bottom, prepared);
 
         left = clamp(left);
         right = clamp(right);
@@ -343,15 +337,142 @@ public class PalmDetectionProcessor {
             return null;
         }
 
-        return new Detection(
+        Detection detection = new Detection(
                 score,
                 left,
                 top,
                 right,
                 bottom);
+
+        // Decode all seven palm keypoints.
+        for (int i = 0; i < 7; i++) {
+
+            int offset = 4 + i * 2;
+
+            float keyX =
+                    values[offset] / SIZE + anchor.x;
+
+            float keyY =
+                    values[offset + 1] / SIZE + anchor.y;
+
+            detection.keypointX[i] =
+                    clamp(removePaddingX(keyX, prepared));
+
+            detection.keypointY[i] =
+                    clamp(removePaddingY(keyY, prepared));
+        }
+
+        return detection;
     }
 
-    // Non-maximum suppression.
+    private float removePaddingX(
+            float value,
+            Letterbox prepared) {
+
+        return (value * SIZE - prepared.offsetX)
+                / prepared.resizedWidth;
+    }
+
+    private float removePaddingY(
+            float value,
+            Letterbox prepared) {
+
+        return (value * SIZE - prepared.offsetY)
+                / prepared.resizedHeight;
+    }
+
+    // Create an approximately aligned 224x224 hand crop.
+    public Bitmap createHandCrop(
+            Bitmap source,
+            Detection detection) {
+
+        if (source == null
+                || source.isRecycled()
+                || detection == null) {
+            return null;
+        }
+
+        float width =
+                (detection.right - detection.left)
+                        * source.getWidth();
+
+        float height =
+                (detection.bottom - detection.top)
+                        * source.getHeight();
+
+        float side =
+                Math.max(width, height) * 2.6f;
+
+        if (side < 20f) {
+            return null;
+        }
+
+        float centerX =
+                (detection.left + detection.right)
+                        * 0.5f * source.getWidth();
+
+        float centerY =
+                (detection.top + detection.bottom)
+                        * 0.5f * source.getHeight();
+
+        // Keypoint 0 is wrist.
+        // Keypoint 2 is middle finger MCP.
+        float wristX =
+                detection.keypointX[0] * source.getWidth();
+
+        float wristY =
+                detection.keypointY[0] * source.getHeight();
+
+        float middleX =
+                detection.keypointX[2] * source.getWidth();
+
+        float middleY =
+                detection.keypointY[2] * source.getHeight();
+
+        float dx = middleX - wristX;
+        float dy = middleY - wristY;
+
+        float rotation = 0f;
+
+        if (Math.abs(dx) + Math.abs(dy) > 1f) {
+
+            float angle =
+                    (float) Math.toDegrees(
+                            Math.atan2(dy, dx));
+
+            rotation = -90f - angle;
+        }
+
+        Bitmap output = Bitmap.createBitmap(
+                HAND_SIZE,
+                HAND_SIZE,
+                Bitmap.Config.ARGB_8888);
+
+        Canvas canvas = new Canvas(output);
+
+        canvas.drawColor(Color.BLACK);
+
+        Paint paint = new Paint(
+                Paint.FILTER_BITMAP_FLAG
+                        | Paint.ANTI_ALIAS_FLAG);
+
+        float scale = HAND_SIZE / side;
+
+        canvas.translate(
+                HAND_SIZE / 2f,
+                HAND_SIZE / 2f);
+
+        canvas.scale(scale, scale);
+
+        canvas.rotate(rotation);
+
+        canvas.translate(-centerX, -centerY);
+
+        canvas.drawBitmap(source, 0f, 0f, paint);
+
+        return output;
+    }
+
     private List<Detection> applyNms(
             List<Detection> detections) {
 

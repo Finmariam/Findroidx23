@@ -36,11 +36,6 @@ public class HandTrackingEngine {
     private boolean ready = false;
     private String lastError = "";
 
-    /*
-     * These labels assume the classifier output order
-     * matches the standard MediaPipe canned gestures.
-     * We still need to verify the model's metadata.
-     */
     private static final String[] GESTURE_LABELS = {
             "NONE",
             "CLOSED FIST",
@@ -272,7 +267,7 @@ public class HandTrackingEngine {
             return null;
         }
 
-        Bitmap handCrop = null;
+        PalmDetectionProcessor.HandCrop handCrop = null;
 
         try {
 
@@ -284,29 +279,24 @@ public class HandTrackingEngine {
             }
 
             handCrop =
-                    palmProcessor.createHandCrop(source, palm);
+                    palmProcessor.createHandCropWithTransform(
+                            source, palm);
 
-            if (handCrop == null || handCrop.isRecycled()) {
+            if (handCrop == null
+                    || handCrop.bitmap == null
+                    || handCrop.bitmap.isRecycled()) {
                 return null;
             }
 
             float[][][][] input =
-                    prepareHandInput(handCrop);
+                    prepareHandInput(handCrop.bitmap);
 
-            float[][] landmarkOutput =
-                    new float[1][63];
+            float[][] landmarkOutput = new float[1][63];
+            float[][] presenceOutput = new float[1][1];
+            float[][] handednessOutput = new float[1][1];
+            float[][] worldOutput = new float[1][63];
 
-            float[][] presenceOutput =
-                    new float[1][1];
-
-            float[][] handednessOutput =
-                    new float[1][1];
-
-            float[][] worldOutput =
-                    new float[1][63];
-
-            Map<Integer, Object> outputs =
-                    new HashMap<>();
+            Map<Integer, Object> outputs = new HashMap<>();
 
             outputs.put(0, landmarkOutput);
             outputs.put(1, presenceOutput);
@@ -339,30 +329,30 @@ public class HandTrackingEngine {
 
                 int offset = i * 3;
 
-                /*
-                 * Convert screen X and Y from 224-pixel
-                 * coordinates to normalized coordinates.
-                 */
-
-                result.landmarks[i][0] =
+                float cropX =
                         landmarkOutput[0][offset] / HAND_SIZE;
 
-                result.landmarks[i][1] =
+                float cropY =
                         landmarkOutput[0][offset + 1] / HAND_SIZE;
 
-                /*
-                 * MediaPipe screen Z uses the 0.4
-                 * normalization factor.
-                 */
-
-                result.landmarks[i][2] =
+                float cropZ =
                         (landmarkOutput[0][offset + 2]
                                 / HAND_SIZE) * 0.4f;
 
-                /*
-                 * Keep world landmarks in their
-                 * original model output coordinates.
-                 */
+                float[] originalCoordinates =
+                        handCrop.toOriginalCoordinates(
+                                cropX,
+                                cropY,
+                                source.getWidth(),
+                                source.getHeight());
+
+                result.landmarks[i][0] =
+                        originalCoordinates[0];
+
+                result.landmarks[i][1] =
+                        originalCoordinates[1];
+
+                result.landmarks[i][2] = cropZ;
 
                 result.worldLandmarks[i][0] =
                         worldOutput[0][offset];
@@ -386,8 +376,9 @@ public class HandTrackingEngine {
         } finally {
 
             if (handCrop != null
-                    && !handCrop.isRecycled()) {
-                handCrop.recycle();
+                    && handCrop.bitmap != null
+                    && !handCrop.bitmap.isRecycled()) {
+                handCrop.bitmap.recycle();
             }
         }
     }
@@ -479,11 +470,6 @@ public class HandTrackingEngine {
 
             result.label =
                     GESTURE_LABELS[bestIndex];
-
-            /*
-             * This is the raw highest classifier output.
-             * It is not guaranteed to be a probability.
-             */
 
             result.confidence =
                     classification[0][bestIndex];

@@ -32,6 +32,17 @@ public class HandTrackingEngine {
 
     private boolean ready = false;
 
+    private static final String[] GESTURE_LABELS = {
+            "NONE",
+            "CLOSED FIST",
+            "OPEN PALM",
+            "POINTING UP",
+            "THUMB DOWN",
+            "THUMB UP",
+            "VICTORY",
+            "I LOVE YOU"
+    };
+
     public static class HandLandmarkResult {
 
         public float presenceScore;
@@ -39,18 +50,24 @@ public class HandTrackingEngine {
 
         public boolean handPresent;
 
-        // 21 landmarks, each containing X, Y and Z.
-        public float[][] landmarks =
-                new float[21][3];
+        public float[][] landmarks = new float[21][3];
 
-        public float[][] worldLandmarks =
-                new float[21][3];
+        public float[][] worldLandmarks = new float[21][3];
 
         public PalmDetectionProcessor.Detection palm;
 
         public void printSummary() {
-            // Reserved for future diagnostics.
         }
+    }
+
+    public static class GestureResult {
+
+        public String label;
+        public float confidence;
+
+        public float[] scores = new float[8];
+
+        public HandLandmarkResult hand;
     }
 
     private ByteBuffer loadModel(
@@ -91,24 +108,16 @@ public class HandTrackingEngine {
         try {
 
             palmDetector = new Interpreter(
-                    loadModel(
-                            context,
-                            "hand_detection.tflite"));
+                    loadModel(context, "hand_detection.tflite"));
 
             handLandmarker = new Interpreter(
-                    loadModel(
-                            context,
-                            "hand_landmark_full.tflite"));
+                    loadModel(context, "hand_landmark_full.tflite"));
 
             gestureEmbedder = new Interpreter(
-                    loadModel(
-                            context,
-                            "gesture_embedder.tflite"));
+                    loadModel(context, "gesture_embedder.tflite"));
 
             gestureClassifier = new Interpreter(
-                    loadModel(
-                            context,
-                            "canned_gesture_classifier.tflite"));
+                    loadModel(context, "canned_gesture_classifier.tflite"));
 
             palmProcessor =
                     new PalmDetectionProcessor(palmDetector);
@@ -167,7 +176,6 @@ public class HandTrackingEngine {
         return palmProcessor.detectAll(bitmap);
     }
 
-    // Convert a 224x224 bitmap to RGB float input.
     private float[][][][] prepareHandInput(Bitmap bitmap) {
 
         Bitmap resized = Bitmap.createScaledBitmap(
@@ -203,7 +211,6 @@ public class HandTrackingEngine {
         return input;
     }
 
-    // Run palm detection followed by hand landmark inference.
     public synchronized HandLandmarkResult detectHand(
             Bitmap source) {
 
@@ -233,20 +240,12 @@ public class HandTrackingEngine {
             float[][][][] input =
                     prepareHandInput(handCrop);
 
-            float[][] landmarkOutput =
-                    new float[1][63];
+            float[][] landmarkOutput = new float[1][63];
+            float[][] presenceOutput = new float[1][1];
+            float[][] handednessOutput = new float[1][1];
+            float[][] worldOutput = new float[1][63];
 
-            float[][] presenceOutput =
-                    new float[1][1];
-
-            float[][] handednessOutput =
-                    new float[1][1];
-
-            float[][] worldOutput =
-                    new float[1][63];
-
-            Map<Integer, Object> outputs =
-                    new HashMap<>();
+            Map<Integer, Object> outputs = new HashMap<>();
 
             outputs.put(0, landmarkOutput);
             outputs.put(1, presenceOutput);
@@ -261,12 +260,8 @@ public class HandTrackingEngine {
                     new HandLandmarkResult();
 
             result.palm = palm;
-
-            result.presenceScore =
-                    presenceOutput[0][0];
-
-            result.handednessScore =
-                    handednessOutput[0][0];
+            result.presenceScore = presenceOutput[0][0];
+            result.handednessScore = handednessOutput[0][0];
 
             result.handPresent =
                     result.presenceScore >= PRESENCE_THRESHOLD;
@@ -279,7 +274,6 @@ public class HandTrackingEngine {
 
                 int offset = i * 3;
 
-                // Raw model X and Y are in 224 crop coordinates.
                 result.landmarks[i][0] =
                         landmarkOutput[0][offset] / HAND_SIZE;
 
@@ -307,6 +301,96 @@ public class HandTrackingEngine {
                 handCrop.recycle();
             }
         }
+    }
+
+    public synchronized GestureResult detectGesture(
+            Bitmap source) {
+
+        if (!ready ||
+                gestureEmbedder == null ||
+                gestureClassifier == null ||
+                source == null ||
+                source.isRecycled()) {
+            return null;
+        }
+
+        HandLandmarkResult hand = detectHand(source);
+
+        if (hand == null || !hand.handPresent) {
+            return null;
+        }
+
+        float[][][] screenInput = new float[1][21][3];
+
+        float[][] handednessInput = new float[1][1];
+
+        float[][][] worldInput = new float[1][21][3];
+
+        for (int i = 0; i < 21; i++) {
+
+            for (int j = 0; j < 3; j++) {
+
+                screenInput[0][i][j] =
+                        hand.landmarks[i][j];
+
+                worldInput[0][i][j] =
+                        hand.worldLandmarks[i][j];
+            }
+        }
+
+        handednessInput[0][0] =
+                hand.handednessScore;
+
+        float[][] embedding = new float[1][128];
+
+        Object[] embedderInputs = {
+                screenInput,
+                handednessInput,
+                worldInput
+        };
+
+        Map<Integer, Object> embedderOutputs =
+                new HashMap<>();
+
+        embedderOutputs.put(0, embedding);
+
+        gestureEmbedder.runForMultipleInputsOutputs(
+                embedderInputs,
+                embedderOutputs);
+
+        float[][] classification = new float[1][8];
+
+        gestureClassifier.run(
+                embedding,
+                classification);
+
+        int bestIndex = 0;
+
+        for (int i = 1; i < 8; i++) {
+
+            if (classification[0][i] >
+                    classification[0][bestIndex]) {
+
+                bestIndex = i;
+            }
+        }
+
+        GestureResult result = new GestureResult();
+
+        result.hand = hand;
+        result.label = GESTURE_LABELS[bestIndex];
+
+        result.confidence =
+                classification[0][bestIndex];
+
+        System.arraycopy(
+                classification[0],
+                0,
+                result.scores,
+                0,
+                8);
+
+        return result;
     }
 
     private String inspectTensor(
@@ -371,10 +455,6 @@ public class HandTrackingEngine {
 
         return "FINDROID X23 AI ENGINE READY\n\n"
                 + "PALM DETECTOR: ONLINE\n"
-                + "PALM PROCESSOR: CONNECTED\n"
-                + "PALM ANCHORS: "
-                + getPalmAnchorCount()
-                + "\n"
                 + "HAND LANDMARKS: ONLINE\n"
                 + "GESTURE EMBEDDER: ONLINE\n"
                 + "GESTURE CLASSIFIER: ONLINE\n\n"
@@ -390,25 +470,20 @@ public class HandTrackingEngine {
         StringBuilder report = new StringBuilder();
 
         report.append(inspectModel(
-                "PALM DETECTOR",
-                palmDetector));
+                "PALM DETECTOR", palmDetector));
 
         report.append(inspectModel(
-                "HAND LANDMARK MODEL",
-                handLandmarker));
+                "HAND LANDMARK MODEL", handLandmarker));
 
         report.append(inspectModel(
-                "GESTURE EMBEDDER",
-                gestureEmbedder));
+                "GESTURE EMBEDDER", gestureEmbedder));
 
         report.append(inspectModel(
-                "GESTURE CLASSIFIER",
-                gestureClassifier));
+                "GESTURE CLASSIFIER", gestureClassifier));
 
         report.append("========== PALM PROCESSOR ==========\n\n");
 
         report.append("Processor: CONNECTED\n");
-
         report.append("Anchor count: ")
                 .append(getPalmAnchorCount())
                 .append("\n");
@@ -419,6 +494,10 @@ public class HandTrackingEngine {
         report.append("\nHAND LANDMARK PROCESSOR: READY\n");
         report.append("Landmarks: 21\n");
         report.append("Input size: 224 x 224\n");
+
+        report.append("\nGESTURE PROCESSOR: READY\n");
+        report.append("Embedding size: 128\n");
+        report.append("Classification outputs: 8\n");
 
         return report.toString();
     }

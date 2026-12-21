@@ -49,8 +49,6 @@ public class GestureActivity extends Activity {
 
     private long lastFrameTime = 0;
 
-    private String cameraId;
-
     private void showStatus(String message) {
         runOnUiThread(() -> {
             if (status != null) {
@@ -69,10 +67,7 @@ public class GestureActivity extends Activity {
         @Override
         public void onSurfaceTextureAvailable(
                 SurfaceTexture surface, int width, int height) {
-
-            if (cameraRequested) {
-                openCamera();
-            }
+            if (cameraRequested) openCamera();
         }
 
         @Override
@@ -89,7 +84,6 @@ public class GestureActivity extends Activity {
         @Override
         public void onSurfaceTextureUpdated(
                 SurfaceTexture surface) {
-
             processCameraFrame();
         }
     };
@@ -135,13 +129,12 @@ public class GestureActivity extends Activity {
         reportScroll = new ScrollView(this);
         reportScroll.setFillViewport(true);
         reportScroll.setBackgroundColor(Color.rgb(5, 20, 38));
+        reportScroll.addView(status);
 
         LinearLayout.LayoutParams reportParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         0, 1f);
-
-        reportScroll.addView(status);
 
         Button activate = new Button(this);
         activate.setText("ACTIVATE FRONT CAMERA");
@@ -149,14 +142,10 @@ public class GestureActivity extends Activity {
 
         Button stop = new Button(this);
         stop.setText("STOP CAMERA");
-
         stop.setOnClickListener(v -> {
             cameraRequested = false;
             closeCamera();
-
-            showStatus(
-                    "CAMERA STOPPED\n\n"
-                    + "AI MODELS REMAIN LOADED");
+            showStatus("CAMERA STOPPED\n\nAI MODELS REMAIN LOADED");
         });
 
         Button back = new Button(this);
@@ -192,7 +181,6 @@ public class GestureActivity extends Activity {
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_REQUEST);
-
             return;
         }
 
@@ -229,7 +217,7 @@ public class GestureActivity extends Activity {
                     (CameraManager) getSystemService(
                             Context.CAMERA_SERVICE);
 
-            cameraId = null;
+            String cameraId = null;
 
             for (String id : manager.getCameraIdList()) {
 
@@ -241,7 +229,6 @@ public class GestureActivity extends Activity {
 
                 if (facing != null &&
                         facing == CameraCharacteristics.LENS_FACING_FRONT) {
-
                     cameraId = id;
                     break;
                 }
@@ -252,8 +239,6 @@ public class GestureActivity extends Activity {
                 showStatus("FRONT CAMERA NOT FOUND");
                 return;
             }
-
-            showStatus("OPENING FRONT CAMERA...");
 
             manager.openCamera(
                     cameraId,
@@ -326,7 +311,6 @@ public class GestureActivity extends Activity {
             }
 
             texture.setDefaultBufferSize(640, 480);
-
             previewSurface = new Surface(texture);
 
             CaptureRequest.Builder builder =
@@ -345,7 +329,6 @@ public class GestureActivity extends Activity {
 
                     if (cameraDevice == null ||
                             !cameraRequested) {
-
                         session.close();
                         return;
                     }
@@ -366,7 +349,7 @@ public class GestureActivity extends Activity {
 
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "PALM DETECTOR: READY\n"
+                                + "HAND LANDMARK MODEL: READY\n"
                                 + "WAITING FOR HAND...");
 
                     } catch (Exception e) {
@@ -378,7 +361,6 @@ public class GestureActivity extends Activity {
                 @Override
                 public void onConfigureFailed(
                         CameraCaptureSession session) {
-
                     session.close();
                     showStatus("PREVIEW CONFIGURATION FAILED");
                 }
@@ -390,7 +372,6 @@ public class GestureActivity extends Activity {
         }
     }
 
-    // Capture a camera frame and send it to the palm detector.
     private void processCameraFrame() {
 
         if (!cameraRequested ||
@@ -413,12 +394,9 @@ public class GestureActivity extends Activity {
         Bitmap frame = null;
 
         try {
-            // Use a smaller image to reduce phone workload.
             frame = cameraView.getBitmap(320, 240);
 
-            if (frame == null) {
-                return;
-            }
+            if (frame == null) return;
 
             processingFrame = true;
 
@@ -431,47 +409,62 @@ public class GestureActivity extends Activity {
                         return;
                     }
 
-                    PalmDetectionProcessor.Detection detection =
-                            handEngine.detectPalm(capturedFrame);
+                    HandTrackingEngine.HandLandmarkResult result =
+                            handEngine.detectHand(capturedFrame);
 
-                    if (!cameraRequested) {
-                        return;
-                    }
+                    if (!cameraRequested) return;
 
-                    if (detection == null) {
+                    if (result == null) {
 
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "PALM DETECTOR: RUNNING\n"
-                                + "NO PALM DETECTED\n\n"
+                                + "NO PALM DETECTED\n"
                                 + "PLACE YOUR HAND IN FRONT "
                                 + "OF THE CAMERA");
 
+                    } else if (!result.handPresent) {
+
+                        showStatus(
+                                "PALM DETECTED\n\n"
+                                + "HAND LANDMARK MODEL RUNNING\n"
+                                + "HAND PRESENCE: "
+                                + String.format(
+                                        Locale.US,
+                                        "%.1f%%",
+                                        result.presenceScore * 100f)
+                                + "\n\n"
+                                + "LANDMARKS: NOT CONFIRMED");
+
                     } else {
 
-                        String result = String.format(
+                        int landmarkCount =
+                                result.landmarks.length;
+
+                        String report = String.format(
                                 Locale.US,
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "PALM DETECTED\n\n"
-                                + "Confidence: %.1f%%\n\n"
-                                + "LEFT: %.1f%%\n"
-                                + "TOP: %.1f%%\n"
-                                + "RIGHT: %.1f%%\n"
-                                + "BOTTOM: %.1f%%\n\n"
-                                + "PALM DETECTOR: RUNNING",
-                                detection.score * 100f,
-                                detection.left * 100f,
-                                detection.top * 100f,
-                                detection.right * 100f,
-                                detection.bottom * 100f);
+                                + "HAND DETECTED\n\n"
+                                + "HAND PRESENCE: %.1f%%\n"
+                                + "HANDEDNESS SCORE: %.3f\n\n"
+                                + "LANDMARKS DETECTED: %d / 21\n\n"
+                                + "WRIST POSITION\n"
+                                + "X: %.3f\n"
+                                + "Y: %.3f\n\n"
+                                + "PALM DETECTOR: RUNNING\n"
+                                + "HAND LANDMARK MODEL: RUNNING",
+                                result.presenceScore * 100f,
+                                result.handednessScore,
+                                landmarkCount,
+                                result.landmarks[0][0],
+                                result.landmarks[0][1]);
 
-                        showStatus(result);
+                        showStatus(report);
                     }
 
                 } catch (Exception e) {
 
                     showStatus(
-                            "PALM PROCESSING ERROR\n\n"
+                            "HAND TRACKING ERROR\n\n"
                             + e.getMessage());
 
                 } finally {
@@ -506,9 +499,7 @@ public class GestureActivity extends Activity {
 
     private void startBackgroundThread() {
 
-        if (backgroundThread != null) {
-            return;
-        }
+        if (backgroundThread != null) return;
 
         backgroundThread =
                 new HandlerThread("FindroidCamera");
@@ -521,9 +512,7 @@ public class GestureActivity extends Activity {
 
     private void stopBackgroundThread() {
 
-        if (backgroundThread == null) {
-            return;
-        }
+        if (backgroundThread == null) return;
 
         backgroundThread.quitSafely();
 

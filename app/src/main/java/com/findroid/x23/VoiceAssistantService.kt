@@ -3,6 +3,8 @@ package com.findroid.x23
 
 import android.app.*
 import android.content.*
+import android.net.Uri
+import android.provider.ContactsContract
 import android.content.pm.PackageManager
 import android.os.*
 import android.speech.tts.TextToSpeech

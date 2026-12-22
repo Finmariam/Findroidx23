@@ -5,6 +5,8 @@ import android.app.*;
 import android.os.*;
 import android.content.*;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.animation.ValueAnimator;
@@ -22,6 +24,8 @@ public class MainActivity extends Activity {
 
     int blue = Color.rgb(0, 210, 255);
     TextView batteryText;
+
+    private static final int VOICE_PERMISSION_CODE = 2305;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -353,15 +357,113 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    // FINDROID X23 VOICE ASSISTANT
+
     void showVoiceInfo() {
         new AlertDialog.Builder(this)
-                .setTitle("HEY JARVIS")
+                .setTitle("FINDROID X23 VOICE CORE")
                 .setMessage(
-                        "Wake phrase: Hey Jarvis\n\n" +
-                        "The voice engine is not active yet. " +
-                        "It will be integrated in a later stage.")
-                .setPositiveButton("OK", null)
+                        "OFFLINE VOICE ASSISTANT\n\n" +
+                        "Wake phrase: Hey Jarvis\n" +
+                        "Speech recognition: Offline\n" +
+                        "Voice response: Enabled\n\n" +
+                        "Choose an action."
+                )
+                .setPositiveButton("START LISTENING",
+                        (dialog, which) -> {
+
+                    if (Build.VERSION.SDK_INT >= 23 &&
+                            checkSelfPermission(
+                                    Manifest.permission.RECORD_AUDIO)
+                                    != PackageManager.PERMISSION_GRANTED) {
+
+                        requestPermissions(
+                                new String[]{
+                                    Manifest.permission.RECORD_AUDIO
+                                },
+                                VOICE_PERMISSION_CODE
+                        );
+
+                    } else {
+                        startVoiceAssistant();
+                    }
+                })
+                .setNegativeButton("STOP LISTENING",
+                        (dialog, which) -> {
+
+                    Intent intent = new Intent(
+                            MainActivity.this,
+                            VoiceAssistantService.class
+                    );
+
+                    intent.setAction(
+                            VoiceAssistantService.ACTION_STOP);
+
+                    startService(intent);
+
+                    Toast.makeText(
+                            this,
+                            "Voice assistant stopped",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                })
+                .setNeutralButton("CLOSE", null)
                 .show();
+    }
+
+    void startVoiceAssistant() {
+        try {
+            Intent intent = new Intent(
+                    this,
+                    VoiceAssistantService.class
+            );
+
+            intent.setAction(
+                    VoiceAssistantService.ACTION_START);
+
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+
+            Toast.makeText(
+                    this,
+                    "FINDROID voice engine starting",
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } catch (Exception e) {
+            showError("VOICE ENGINE ERROR", e);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            String[] permissions,
+            int[] grantResults) {
+
+        super.onRequestPermissionsResult(
+                requestCode,
+                permissions,
+                grantResults);
+
+        if (requestCode == VOICE_PERMISSION_CODE) {
+
+            if (grantResults.length > 0 &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+
+                startVoiceAssistant();
+
+            } else {
+                Toast.makeText(
+                        this,
+                        "Microphone permission is required",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+        }
     }
 
     // CLEAN DEEP SPACE BACKGROUND

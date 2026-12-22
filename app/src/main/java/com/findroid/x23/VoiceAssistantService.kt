@@ -3,6 +3,10 @@ package com.findroid.x23
 
 import android.app.*
 import android.content.*
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -25,7 +29,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
     companion object {
         const val ACTION_START = "com.findroid.x23.VOICE_START"
         const val ACTION_STOP = "com.findroid.x23.VOICE_STOP"
-
         private const val CHANNEL = "findroid_voice"
         private const val NOTIFICATION_ID = 2301
     }
@@ -71,7 +74,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         if (!running) {
             running = true
-            updateNotification("Preparing offline voice engine")
+            updateNotification("Preparing voice engine")
             executor.execute {
                 prepareEngine()
             }
@@ -88,8 +91,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 NotificationManager.IMPORTANCE_LOW
             )
 
-            channel.description =
-                "Voice assistant microphone status"
+            channel.description = "Voice assistant status"
 
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
@@ -97,11 +99,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
     }
 
     private fun stopPendingIntent(): PendingIntent {
-        val intent = Intent(
-            this,
-            VoiceAssistantService::class.java
-        )
-
+        val intent = Intent(this, VoiceAssistantService::class.java)
         intent.action = ACTION_STOP
 
         return PendingIntent.getService(
@@ -137,14 +135,17 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
     private fun updateNotification(message: String) {
         getSystemService(NotificationManager::class.java)
-            .notify(
-                NOTIFICATION_ID,
-                notification(message)
-            )
+            .notify(NOTIFICATION_ID, notification(message))
     }
 
     private fun prepareEngine() {
         try {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                throw Exception("Microphone permission is missing")
+            }
+
             val directory = File(
                 filesDir,
                 "vosk-model-small-en-us-0.15"
@@ -160,47 +161,32 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             handler.post {
                 if (running) {
-                    updateNotification(
-                        "Listening for Hey Jarvis"
-                    )
                     startWakeWord()
                 }
             }
 
         } catch (e: Exception) {
             handler.post {
-                updateNotification(
-                    "Voice setup failed: ${e.message}"
-                )
-                stopAssistant()
+                updateNotification("Voice setup failed: ${e.message}")
             }
         }
     }
 
-    private fun downloadAndExtractModel(
-        destination: File
-    ) {
-        val zipFile = File(
-            filesDir,
-            "vosk-model.zip"
-        )
+    private fun downloadAndExtractModel(destination: File) {
+        val zipFile = File(filesDir, "vosk-model.zip")
 
         val url = URL(
             "https://alphacephei.com/vosk/models/" +
                 "vosk-model-small-en-us-0.15.zip"
         )
 
-        val connection =
-            url.openConnection() as HttpURLConnection
-
+        val connection = url.openConnection() as HttpURLConnection
         connection.connectTimeout = 30000
         connection.readTimeout = 120000
         connection.connect()
 
         if (connection.responseCode != 200) {
-            throw Exception(
-                "Model download failed: ${connection.responseCode}"
-            )
+            throw Exception("Model download failed: ${connection.responseCode}")
         }
 
         connection.inputStream.use { input ->
@@ -211,18 +197,11 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         connection.disconnect()
 
-        val root = File(
-            filesDir,
-            "vosk-extract"
-        )
-
+        val root = File(filesDir, "vosk-extract")
         root.deleteRecursively()
         root.mkdirs()
 
-        ZipInputStream(
-            zipFile.inputStream().buffered()
-        ).use { zip ->
-
+        ZipInputStream(zipFile.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
 
             while (entry != null) {
@@ -232,16 +211,13 @@ class VoiceAssistantService : Service(), RecognitionListener {
                         root.canonicalPath + File.separator
                     )
                 ) {
-                    throw Exception(
-                        "Invalid model archive"
-                    )
+                    throw Exception("Invalid model archive")
                 }
 
                 if (entry.isDirectory) {
                     out.mkdirs()
                 } else {
                     out.parentFile?.mkdirs()
-
                     FileOutputStream(out).use { file ->
                         zip.copyTo(file)
                     }
@@ -256,70 +232,129 @@ class VoiceAssistantService : Service(), RecognitionListener {
             it.isDirectory &&
                 File(it, "am").exists() &&
                 File(it, "conf").exists()
-        } ?: throw Exception(
-            "Model files are incomplete"
-        )
+        } ?: throw Exception("Model files are incomplete")
 
-        if (destination.exists()) {
-            destination.deleteRecursively()
-        }
-
-        found.copyRecursively(
-            destination,
-            overwrite = true
-        )
+        destination.deleteRecursively()
+        found.copyRecursively(destination, overwrite = true)
 
         zipFile.delete()
         root.deleteRecursively()
     }
 
+    private fun testMicrophone() {
+        val bufferSize = AudioRecord.getMinBufferSize(
+            16000,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+
+        if (bufferSize <= 0) {
+            throw Exception("Invalid microphone buffer: $bufferSize")
+        }
+
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            16000,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(bufferSize, 5120)
+        )
+
+        try {
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                throw Exception("Microphone could not initialise")
+            }
+
+            recorder.startRecording()
+
+            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw Exception("Microphone failed to start")
+            }
+
+            val buffer = ShortArray(1280)
+            val count = recorder.read(buffer, 0, buffer.size)
+
+            if (count <= 0) {
+                throw Exception("No microphone audio received: $count")
+            }
+
+        } finally {
+            try {
+                recorder.stop()
+            } catch (_: Exception) {
+            }
+            recorder.release()
+        }
+    }
+
     private fun startWakeWord() {
         if (!running || processingCommand) return
 
-        try {
-            detector?.stop()
-            detector?.release()
+        executor.execute {
+            try {
+                updateNotification("Testing microphone")
 
-            detector = OpenWakeWord.Builder(this)
-                .setModel(
-                    OpenWakeWord.BuiltInModel.HEY_JARVIS
-                )
-                .setThreshold(0.5f)
-                .build()
+                testMicrophone()
 
-            detector?.start { score ->
+                handler.post {
+                    if (!running || processingCommand) return@post
 
-                if (
-                    running &&
-                    !processingCommand &&
-                    score >= 0.5f
-                ) {
-                    processingCommand = true
-                    resultHandled = false
+                    try {
+                        detector?.stop()
+                        detector?.release()
 
-                    detector?.stop()
+                        detector = OpenWakeWord.Builder(this)
+                            .setModel(
+                                OpenWakeWord.BuiltInModel.HEY_JARVIS
+                            )
+                            .setThreshold(0.35f)
+                            .setDebounceMs(1500L)
+                            .build()
 
-                    handler.post {
+                        detector?.start { score ->
+                            if (
+                                running &&
+                                !processingCommand &&
+                                score >= 0.35f
+                            ) {
+                                processingCommand = true
+                                resultHandled = false
+
+                                detector?.stop()
+
+                                updateNotification(
+                                    "Jarvis detected. Speak now."
+                                )
+
+                                speak(
+                                    "Yes, I am listening.",
+                                    false
+                                )
+
+                                handler.postDelayed({
+                                    startCommandRecognition()
+                                }, 1500)
+                            }
+                        }
+
                         updateNotification(
-                            "Jarvis detected. Speak now."
+                            "Wake detector started. Say Hey Jarvis."
                         )
 
-                        speak(
-                            "Yes, I am listening.",
-                            false
+                    } catch (e: Exception) {
+                        updateNotification(
+                            "Wake engine error: ${e.message}"
                         )
-
-                        handler.postDelayed({
-                            startCommandRecognition()
-                        }, 1500)
                     }
                 }
-            }
 
-        } catch (e: Exception) {
-            updateNotification(
-                "Wake engine error: ${e.message}"
-            )
+            } catch (e: Exception) {
+                handler.post {
+                    updateNotification(
+                        "Microphone test failed: ${e.message}"
+                    )
+                }
+            }
         }
     }
 
@@ -328,62 +363,40 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         try {
             val activeModel = model
-                ?: throw Exception(
-                    "Speech model unavailable"
-                )
+                ?: throw Exception("Speech model unavailable")
 
             resultHandled = false
 
-            val recognizer = Recognizer(
-                activeModel,
-                16000.0f
-            )
+            val recognizer = Recognizer(activeModel, 16000.0f)
 
             speechService?.stop()
             speechService?.shutdown()
 
-            speechService = SpeechService(
-                recognizer,
-                16000.0f
-            )
-
+            speechService = SpeechService(recognizer, 16000.0f)
             speechService?.startListening(this)
 
-            updateNotification(
-                "Listening for your command"
-            )
+            updateNotification("Listening for your command")
 
         } catch (e: Exception) {
             processingCommand = false
-
-            updateNotification(
-                "Recognition error: ${e.message}"
-            )
-
+            updateNotification("Recognition error: ${e.message}")
             startWakeWord()
         }
     }
-
-    // VOICE RECOGNITION CALLBACKS
 
     override fun onResult(hypothesis: String?) {
         handleRecognizedText(hypothesis)
     }
 
     override fun onPartialResult(hypothesis: String?) {
-        // Wait for a complete spoken command.
     }
 
     override fun onFinalResult(hypothesis: String?) {
         handleRecognizedText(hypothesis)
     }
 
-    private fun handleRecognizedText(
-        hypothesis: String?
-    ) {
-        if (!running || !processingCommand) return
-
-        if (resultHandled) return
+    private fun handleRecognizedText(hypothesis: String?) {
+        if (!running || !processingCommand || resultHandled) return
 
         resultHandled = true
 
@@ -395,9 +408,8 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 speechService?.shutdown()
                 speechService = null
 
-                val command = JSONObject(
-                    hypothesis ?: "{}"
-                ).optString("text", "")
+                val command = JSONObject(hypothesis ?: "{}")
+                    .optString("text", "")
                     .lowercase(Locale.US)
                     .trim()
 
@@ -405,10 +417,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             } catch (e: Exception) {
                 processingCommand = false
-
-                if (running) {
-                    startWakeWord()
-                }
+                if (running) startWakeWord()
             }
         }
     }
@@ -423,9 +432,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
             resultHandled = false
 
             if (running) {
-                updateNotification(
-                    "Recognition error. Listening again."
-                )
+                updateNotification("Recognition error. Listening again.")
                 startWakeWord()
             }
         }
@@ -441,96 +448,59 @@ class VoiceAssistantService : Service(), RecognitionListener {
             resultHandled = false
 
             if (running) {
-                updateNotification(
-                    "No command heard. Listening again."
-                )
+                updateNotification("No command heard. Listening again.")
                 startWakeWord()
             }
         }
     }
 
-    // COMMAND PROCESSING
-
     private fun processCommand(command: String) {
         if (command.isBlank()) {
-            speak(
-                "I did not hear a command.",
-                true
-            )
+            speak("I did not hear a command.", true)
             return
         }
 
-        updateNotification(
-            "Command: $command"
-        )
+        updateNotification("Command: $command")
 
         when {
-
             command.contains("stop listening") ||
-            command.contains("turn off voice") -> {
-
-                speak(
-                    "Voice assistant stopping.",
-                    false
-                )
-
-                handler.postDelayed({
-                    stopAssistant()
-                }, 1200)
+                command.contains("turn off voice") -> {
+                speak("Voice assistant stopping.", false)
+                handler.postDelayed({ stopAssistant() }, 1200)
             }
 
             command.contains("open settings") -> {
-                speak(
-                    "Opening settings.",
-                    true
-                )
-
+                speak("Opening settings.", true)
                 handler.postDelayed({
                     startActivity(
-                        Intent(
-                            android.provider.Settings.ACTION_SETTINGS
-                        ).addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK
-                        )
+                        Intent(android.provider.Settings.ACTION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }, 500)
             }
 
             command.startsWith("open ") -> {
-                val appName =
-                    command.removePrefix("open ").trim()
-
-                launchApp(appName)
+                launchApp(command.removePrefix("open ").trim())
             }
 
             command.contains("hello") ||
-            command.contains("hi jarvis") -> {
-
-                speak(
-                    "Hello. FINDROID X23 is online.",
-                    true
-                )
+                command.contains("hi jarvis") -> {
+                speak("Hello. FINDROID X23 is online.", true)
             }
 
             command.contains("time") -> {
-                val time =
-                    java.text.SimpleDateFormat(
-                        "h:mm a",
-                        Locale.getDefault()
-                    ).format(java.util.Date())
+                val time = java.text.SimpleDateFormat(
+                    "h:mm a",
+                    Locale.getDefault()
+                ).format(java.util.Date())
 
-                speak(
-                    "The time is $time.",
-                    true
-                )
+                speak("The time is $time.", true)
             }
 
             command.contains("battery") -> {
                 val battery = registerReceiver(
                     null,
-                    IntentFilter(
-                        Intent.ACTION_BATTERY_CHANGED
-                    )
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED)
                 )
 
                 val level = battery?.getIntExtra(
@@ -557,92 +527,55 @@ class VoiceAssistantService : Service(), RecognitionListener {
         }
     }
 
-    // APPLICATION LAUNCHER
-
     private fun launchApp(name: String) {
         try {
             val pm = packageManager
+            val intent = Intent(Intent.ACTION_MAIN)
+            intent.addCategory(Intent.CATEGORY_LAUNCHER)
 
-            val intent = Intent(
-                Intent.ACTION_MAIN
-            )
-
-            intent.addCategory(
-                Intent.CATEGORY_LAUNCHER
-            )
-
-            val apps = pm.queryIntentActivities(
-                intent,
-                0
-            )
+            val apps = pm.queryIntentActivities(intent, 0)
 
             val match = apps.firstOrNull {
-                it.loadLabel(pm)
-                    .toString()
+                it.loadLabel(pm).toString()
                     .lowercase(Locale.US)
                     .contains(name)
             }
 
             if (match == null) {
-                speak(
-                    "I could not find $name.",
-                    true
-                )
+                speak("I could not find $name.", true)
                 return
             }
 
-            val packageName =
-                match.activityInfo.packageName
-
-            val launch =
-                pm.getLaunchIntentForPackage(packageName)
+            val packageName = match.activityInfo.packageName
+            val launch = pm.getLaunchIntentForPackage(packageName)
 
             if (launch == null) {
-                speak(
-                    "I cannot open that application.",
-                    true
-                )
+                speak("I cannot open that application.", true)
                 return
             }
 
-            speak(
-                "Opening $name.",
-                true
-            )
+            speak("Opening $name.", true)
 
             handler.postDelayed({
                 if (running) {
-                    launch.addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK
-                    )
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(launch)
                 }
             }, 700)
 
         } catch (e: Exception) {
-            speak(
-                "I could not open that application.",
-                true
-            )
+            speak("I could not open that application.", true)
         }
     }
 
-    // TEXT TO SPEECH
-
-    private fun speak(
-        message: String,
-        resumeListening: Boolean
-    ) {
+    private fun speak(message: String, resumeListening: Boolean) {
         if (!running) return
 
         if (!ttsReady || tts == null) {
             if (resumeListening) {
                 handler.postDelayed({
                     processingCommand = false
-
-                    if (running) {
-                        startWakeWord()
-                    }
+                    if (running) startWakeWord()
                 }, 1500)
             }
             return
@@ -661,9 +594,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
                             resultHandled = false
 
                             if (running) {
-                                updateNotification(
-                                    "Listening for Hey Jarvis"
-                                )
                                 startWakeWord()
                             }
                         }
@@ -675,10 +605,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
                         handler.post {
                             processingCommand = false
                             resultHandled = false
-
-                            if (running) {
-                                startWakeWord()
-                            }
+                            if (running) startWakeWord()
                         }
                     }
                 }
@@ -692,8 +619,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
             "FINDROID_REPLY"
         )
     }
-
-    // STOP AND CLEANUP
 
     private fun stopAssistant() {
         running = false
@@ -740,7 +665,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
         }
 
         executor.shutdownNow()
-
         super.onDestroy()
     }
 

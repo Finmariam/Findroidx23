@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     TextView batteryText;
 
     private static final int VOICE_PERMISSION_CODE = 2305;
+private static final int CONTACT_PERMISSION_CODE = 2306;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

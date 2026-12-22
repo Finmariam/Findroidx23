@@ -411,6 +411,20 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
                 .setNeutralButton("CLOSE", null)
                 .show();
     }
+void requestContactsPermissionThenStart() {
+    if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                    != PackageManager.PERMISSION_GRANTED) {
+
+        requestPermissions(
+                new String[]{Manifest.permission.READ_CONTACTS},
+                CONTACT_PERMISSION_CODE
+        );
+
+    } else {
+        startVoiceAssistant();
+    }
+}
 
     void startVoiceAssistant() {
         try {

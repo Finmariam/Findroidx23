@@ -385,9 +385,11 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
                                 VOICE_PERMISSION_CODE
                         );
 
-                    } else {
-                        startVoiceAssistant();
-                    }
+                    } } else {
+    requestContactsPermissionThenStart();
+}
+                        
+                   
                 })
                 .setNegativeButton("STOP LISTENING",
                         (dialog, which) -> {

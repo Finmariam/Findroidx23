@@ -4,8 +4,8 @@ name: FINDROID X23 APK Builder
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches-ignore:
+      - '**'
 
 jobs:
   build:

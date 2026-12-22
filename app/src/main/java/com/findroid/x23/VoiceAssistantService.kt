@@ -4,13 +4,9 @@ package com.findroid.x23
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import com.openwakeword.OpenWakeWord
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.SpeechService
@@ -36,7 +32,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
 
-    private var detector: OpenWakeWord? = null
     private var model: Model? = null
     private var speechService: SpeechService? = null
     private var tts: TextToSpeech? = null
@@ -44,6 +39,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
     @Volatile private var running = false
     @Volatile private var processingCommand = false
     @Volatile private var resultHandled = false
+    @Volatile private var wakeMode = false
 
     private var ttsReady = false
 
@@ -75,6 +71,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
         if (!running) {
             running = true
             updateNotification("Preparing voice engine")
+
             executor.execute {
                 prepareEngine()
             }
@@ -140,8 +137,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
     private fun prepareEngine() {
         try {
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED
+            if (checkSelfPermission(
+                    android.Manifest.permission.RECORD_AUDIO
+                ) != PackageManager.PERMISSION_GRANTED
             ) {
                 throw Exception("Microphone permission is missing")
             }
@@ -167,7 +165,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         } catch (e: Exception) {
             handler.post {
-                updateNotification("Voice setup failed: ${e.message}")
+                updateNotification(
+                    "Voice setup failed: ${e.message}"
+                )
             }
         }
     }
@@ -186,7 +186,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
         connection.connect()
 
         if (connection.responseCode != 200) {
-            throw Exception("Model download failed: ${connection.responseCode}")
+            throw Exception(
+                "Model download failed: ${connection.responseCode}"
+            )
         }
 
         connection.inputStream.use { input ->
@@ -241,127 +243,100 @@ class VoiceAssistantService : Service(), RecognitionListener {
         root.deleteRecursively()
     }
 
-    private fun testMicrophone() {
-        val bufferSize = AudioRecord.getMinBufferSize(
-            16000,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-
-        if (bufferSize <= 0) {
-            throw Exception("Invalid microphone buffer: $bufferSize")
-        }
-
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            16000,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(bufferSize, 5120)
-        )
+    private fun stopCurrentSpeechService() {
+        val oldService = speechService
+        speechService = null
 
         try {
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                throw Exception("Microphone could not initialise")
-            }
-
-            recorder.startRecording()
-
-            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                throw Exception("Microphone failed to start")
-            }
-
-            val buffer = ShortArray(1280)
-            val count = recorder.read(buffer, 0, buffer.size)
-
-            if (count <= 0) {
-                throw Exception("No microphone audio received: $count")
-            }
-
-        } finally {
-            try {
-                recorder.stop()
-            } catch (_: Exception) {
-            }
-            recorder.release()
+            oldService?.stop()
+            oldService?.shutdown()
+        } catch (_: Exception) {
         }
     }
 
     private fun startWakeWord() {
         if (!running || processingCommand) return
 
-        executor.execute {
-            try {
-                updateNotification("Testing microphone")
+        wakeMode = true
+        resultHandled = false
 
-                testMicrophone()
+        try {
+            stopCurrentSpeechService()
 
-                handler.post {
-                    if (!running || processingCommand) return@post
+            val activeModel = model
+                ?: throw Exception("Speech model unavailable")
 
-                    try {
-                        detector?.stop()
-                        detector?.release()
+            val recognizer = Recognizer(activeModel, 16000.0f)
 
-                        detector = OpenWakeWord.Builder(this)
-                            .setModel(
-                                OpenWakeWord.BuiltInModel.HEY_JARVIS
-                            )
-                            .setThreshold(0.35f)
-                            .setDebounceMs(1500L)
-                            .build()
+            speechService = SpeechService(
+                recognizer,
+                16000.0f
+            )
 
-                        detector?.start { score ->
-                            if (
-                                running &&
-                                !processingCommand &&
-                                score >= 0.35f
-                            ) {
-                                processingCommand = true
-                                resultHandled = false
+            speechService?.startListening(this)
 
-                                detector?.stop()
+            updateNotification("Listening for Hey Jarvis")
 
-                                updateNotification(
-                                    "Jarvis detected. Speak now."
-                                )
+        } catch (e: Exception) {
+            wakeMode = false
+            updateNotification(
+                "Wake listening error: ${e.message}"
+            )
 
-                                speak(
-                                    "Yes, I am listening.",
-                                    false
-                                )
-
-                                handler.postDelayed({
-                                    startCommandRecognition()
-                                }, 1500)
-                            }
-                        }
-
-                        updateNotification(
-                            "Wake detector started. Say Hey Jarvis."
-                        )
-
-                    } catch (e: Exception) {
-                        updateNotification(
-                            "Wake engine error: ${e.message}"
-                        )
-                    }
+            handler.postDelayed({
+                if (running && !processingCommand) {
+                    startWakeWord()
                 }
-
-            } catch (e: Exception) {
-                handler.post {
-                    updateNotification(
-                        "Microphone test failed: ${e.message}"
-                    )
-                }
-            }
+            }, 3000)
         }
+    }
+
+    private fun checkWakePhrase(text: String?) {
+        if (!running || !wakeMode || processingCommand) return
+
+        val spoken = text
+            ?.lowercase(Locale.US)
+            ?.replace(Regex("[^a-z ]"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?: return
+
+        if (
+            spoken.contains("hey jarvis") ||
+            spoken.contains("hey jaws") ||
+            spoken.contains("a jarvis")
+        ) {
+            triggerWakeWord()
+        }
+    }
+
+    private fun triggerWakeWord() {
+        if (!running || !wakeMode || processingCommand) return
+
+        processingCommand = true
+        wakeMode = false
+        resultHandled = false
+
+        stopCurrentSpeechService()
+
+        updateNotification("Jarvis detected. Preparing command listening.")
+
+        speak("Yes, I am listening.", false)
+
+        handler.postDelayed({
+            if (running && processingCommand) {
+                startCommandRecognition()
+            }
+        }, 1800)
     }
 
     private fun startCommandRecognition() {
         if (!running) return
 
         try {
+            wakeMode = false
+            stopCurrentSpeechService()
+
             val activeModel = model
                 ?: throw Exception("Speech model unavailable")
 
@@ -369,30 +344,67 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             val recognizer = Recognizer(activeModel, 16000.0f)
 
-            speechService?.stop()
-            speechService?.shutdown()
+            speechService = SpeechService(
+                recognizer,
+                16000.0f
+            )
 
-            speechService = SpeechService(recognizer, 16000.0f)
             speechService?.startListening(this)
 
             updateNotification("Listening for your command")
 
         } catch (e: Exception) {
             processingCommand = false
-            updateNotification("Recognition error: ${e.message}")
+
+            updateNotification(
+                "Recognition error: ${e.message}"
+            )
+
             startWakeWord()
         }
     }
 
-    override fun onResult(hypothesis: String?) {
-        handleRecognizedText(hypothesis)
+    override fun onPartialResult(hypothesis: String?) {
+        if (wakeMode) {
+            try {
+                val partial = JSONObject(
+                    hypothesis ?: "{}"
+                ).optString("partial", "")
+
+                checkWakePhrase(partial)
+            } catch (_: Exception) {
+            }
+        }
     }
 
-    override fun onPartialResult(hypothesis: String?) {
+    override fun onResult(hypothesis: String?) {
+        if (wakeMode) {
+            try {
+                val text = JSONObject(
+                    hypothesis ?: "{}"
+                ).optString("text", "")
+
+                checkWakePhrase(text)
+            } catch (_: Exception) {
+            }
+        } else {
+            handleRecognizedText(hypothesis)
+        }
     }
 
     override fun onFinalResult(hypothesis: String?) {
-        handleRecognizedText(hypothesis)
+        if (wakeMode) {
+            try {
+                val text = JSONObject(
+                    hypothesis ?: "{}"
+                ).optString("text", "")
+
+                checkWakePhrase(text)
+            } catch (_: Exception) {
+            }
+        } else {
+            handleRecognizedText(hypothesis)
+        }
     }
 
     private fun handleRecognizedText(hypothesis: String?) {
@@ -404,12 +416,11 @@ class VoiceAssistantService : Service(), RecognitionListener {
             if (!running) return@post
 
             try {
-                speechService?.stop()
-                speechService?.shutdown()
-                speechService = null
+                stopCurrentSpeechService()
 
-                val command = JSONObject(hypothesis ?: "{}")
-                    .optString("text", "")
+                val command = JSONObject(
+                    hypothesis ?: "{}"
+                ).optString("text", "")
                     .lowercase(Locale.US)
                     .trim()
 
@@ -424,33 +435,39 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
     override fun onError(exception: Exception?) {
         handler.post {
-            speechService?.stop()
-            speechService?.shutdown()
-            speechService = null
+            stopCurrentSpeechService()
+
+            if (!running) return@post
 
             processingCommand = false
             resultHandled = false
+            wakeMode = false
 
-            if (running) {
-                updateNotification("Recognition error. Listening again.")
-                startWakeWord()
-            }
+            updateNotification(
+                "Voice recognition error. Restarting."
+            )
+
+            handler.postDelayed({
+                if (running) startWakeWord()
+            }, 1000)
         }
     }
 
     override fun onTimeout() {
         handler.post {
-            speechService?.stop()
-            speechService?.shutdown()
-            speechService = null
+            stopCurrentSpeechService()
+
+            if (!running) return@post
 
             processingCommand = false
             resultHandled = false
+            wakeMode = false
 
-            if (running) {
-                updateNotification("No command heard. Listening again.")
-                startWakeWord()
-            }
+            updateNotification(
+                "No speech detected. Listening again."
+            )
+
+            startWakeWord()
         }
     }
 
@@ -465,27 +482,41 @@ class VoiceAssistantService : Service(), RecognitionListener {
         when {
             command.contains("stop listening") ||
                 command.contains("turn off voice") -> {
+
                 speak("Voice assistant stopping.", false)
-                handler.postDelayed({ stopAssistant() }, 1200)
+
+                handler.postDelayed({
+                    stopAssistant()
+                }, 1200)
             }
 
             command.contains("open settings") -> {
                 speak("Opening settings.", true)
+
                 handler.postDelayed({
                     startActivity(
-                        Intent(android.provider.Settings.ACTION_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        Intent(
+                            android.provider.Settings.ACTION_SETTINGS
+                        ).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                        )
                     )
                 }, 500)
             }
 
             command.startsWith("open ") -> {
-                launchApp(command.removePrefix("open ").trim())
+                launchApp(
+                    command.removePrefix("open ").trim()
+                )
             }
 
             command.contains("hello") ||
                 command.contains("hi jarvis") -> {
-                speak("Hello. FINDROID X23 is online.", true)
+
+                speak(
+                    "Hello. FINDROID X23 is online.",
+                    true
+                )
             }
 
             command.contains("time") -> {
@@ -558,7 +589,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             handler.postDelayed({
                 if (running) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    launch.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                    )
                     startActivity(launch)
                 }
             }, 700)
@@ -568,7 +601,10 @@ class VoiceAssistantService : Service(), RecognitionListener {
         }
     }
 
-    private fun speak(message: String, resumeListening: Boolean) {
+    private fun speak(
+        message: String,
+        resumeListening: Boolean
+    ) {
         if (!running) return
 
         if (!ttsReady || tts == null) {
@@ -605,7 +641,10 @@ class VoiceAssistantService : Service(), RecognitionListener {
                         handler.post {
                             processingCommand = false
                             resultHandled = false
-                            if (running) startWakeWord()
+
+                            if (running) {
+                                startWakeWord()
+                            }
                         }
                     }
                 }
@@ -624,21 +663,14 @@ class VoiceAssistantService : Service(), RecognitionListener {
         running = false
         processingCommand = false
         resultHandled = false
+        wakeMode = false
+
+        stopCurrentSpeechService()
 
         try {
-            detector?.stop()
-            detector?.release()
-            detector = null
-
-            speechService?.stop()
-            speechService?.shutdown()
-            speechService = null
-
             tts?.stop()
-
             model?.close()
             model = null
-
         } catch (_: Exception) {
         }
 
@@ -648,19 +680,16 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         running = false
+        wakeMode = false
+
+        stopCurrentSpeechService()
 
         try {
-            detector?.stop()
-            detector?.release()
-
-            speechService?.stop()
-            speechService?.shutdown()
-
             tts?.stop()
             tts?.shutdown()
 
             model?.close()
-
+            model = null
         } catch (_: Exception) {
         }
 

@@ -498,6 +498,80 @@ class VoiceAssistantService : Service(), RecognitionListener {
         }
     }
 
+    // Search saved contacts and open the phone dialer.
+    private fun callContact(name: String) {
+        try {
+            if (checkSelfPermission(
+                    android.Manifest.permission.READ_CONTACTS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                speak("Please allow contacts permission first.", true)
+                return
+            }
+
+            val cursor = contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null,
+                null,
+                null
+            )
+
+            var contactName: String? = null
+            var phoneNumber: String? = null
+
+            cursor?.use {
+                while (it.moveToNext()) {
+                    val savedName = it.getString(0) ?: continue
+                    val savedNumber = it.getString(1) ?: continue
+
+                    if (savedName.equals(name, ignoreCase = true)) {
+                        contactName = savedName
+                        phoneNumber = savedNumber
+                        break
+                    }
+
+                    if (
+                        contactName == null &&
+                        savedName.contains(name, ignoreCase = true)
+                    ) {
+                        contactName = savedName
+                        phoneNumber = savedNumber
+                    }
+                }
+            }
+
+            val numberToDial = phoneNumber
+
+            if (numberToDial.isNullOrBlank()) {
+                speak("I could not find $name in your contacts.", true)
+                return
+            }
+
+            speak(
+                "Opening the dialer for $contactName. Review the number and tap call.",
+                true
+            )
+
+            handler.postDelayed({
+                if (running) {
+                    val dialIntent = Intent(
+                        Intent.ACTION_DIAL,
+                        Uri.fromParts("tel", numberToDial, null)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+                    startActivity(dialIntent)
+                }
+            }, 1800)
+
+        } catch (e: Exception) {
+            speak("I could not access that contact.", true)
+        }
+    }
+
     private fun processCommand(command: String) {
         if (command.isBlank()) {
             speak("I did not hear a command.", true)
@@ -529,6 +603,19 @@ class VoiceAssistantService : Service(), RecognitionListener {
                         )
                     )
                 }, 500)
+            }
+
+            command.startsWith("call ") ||
+                command.startsWith("phone ") ||
+                command.startsWith("dial ") -> {
+
+                val name = command.substringAfter(" ").trim()
+
+                if (name.isBlank()) {
+                    speak("Please say the contact name.", true)
+                } else {
+                    callContact(name)
+                }
             }
 
             command.startsWith("open ") -> {

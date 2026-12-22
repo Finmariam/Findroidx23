@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     TextView batteryText;
 
     private static final int VOICE_PERMISSION_CODE = 2305;
-private static final int CONTACT_PERMISSION_CODE = 2306;
+    private static final int CONTACT_PERMISSION_CODE = 2306;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,7 +52,6 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
         screen.addView(main,
                 new FrameLayout.LayoutParams(-1, -1));
 
-        // TOP COMMAND BAR
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -83,7 +82,6 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
         main.addView(divider,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // CENTRAL REACTOR
         FrameLayout reactorArea = new FrameLayout(this);
 
         main.addView(reactorArea,
@@ -124,7 +122,6 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
         centre.addView(voice,
                 new LinearLayout.LayoutParams(-1, dp(22)));
 
-        // BOTTOM COMMAND BUTTONS
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
         controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -385,11 +382,10 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
                                 VOICE_PERMISSION_CODE
                         );
 
-                    } } else {
-    requestContactsPermissionThenStart();
-}
-                        
-                   
+                    } else {
+                        requestContactsPermissionThenStart();
+                    }
+
                 })
                 .setNegativeButton("STOP LISTENING",
                         (dialog, which) -> {
@@ -413,20 +409,25 @@ private static final int CONTACT_PERMISSION_CODE = 2306;
                 .setNeutralButton("CLOSE", null)
                 .show();
     }
-void requestContactsPermissionThenStart() {
-    if (Build.VERSION.SDK_INT >= 23 &&
-            checkSelfPermission(Manifest.permission.READ_CONTACTS)
-                    != PackageManager.PERMISSION_GRANTED) {
 
-        requestPermissions(
-                new String[]{Manifest.permission.READ_CONTACTS},
-                CONTACT_PERMISSION_CODE
-        );
+    void requestContactsPermissionThenStart() {
 
-    } else {
-        startVoiceAssistant();
+        if (Build.VERSION.SDK_INT >= 23 &&
+                checkSelfPermission(
+                        Manifest.permission.READ_CONTACTS)
+                        != PackageManager.PERMISSION_GRANTED) {
+
+            requestPermissions(
+                    new String[]{
+                        Manifest.permission.READ_CONTACTS
+                    },
+                    CONTACT_PERMISSION_CODE
+            );
+
+        } else {
+            startVoiceAssistant();
+        }
     }
-}
 
     void startVoiceAssistant() {
         try {
@@ -471,7 +472,7 @@ void requestContactsPermissionThenStart() {
             if (grantResults.length > 0 &&
                     grantResults[0] == PackageManager.PERMISSION_GRANTED) {
 
-                startVoiceAssistant();
+                requestContactsPermissionThenStart();
 
             } else {
                 Toast.makeText(
@@ -480,6 +481,20 @@ void requestContactsPermissionThenStart() {
                         Toast.LENGTH_LONG
                 ).show();
             }
+
+        } else if (requestCode == CONTACT_PERMISSION_CODE) {
+
+            if (grantResults.length == 0 ||
+                    grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+
+                Toast.makeText(
+                        this,
+                        "Contacts permission denied. Contact calling will be unavailable.",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+
+            startVoiceAssistant();
         }
     }
 
@@ -701,11 +716,9 @@ void requestContactsPermissionThenStart() {
             float r = Math.min(
                     getWidth(), getHeight()) * 0.205f;
 
-            // Outer energy field
             drawEnergy(canvas, cx, cy, r * 3.4f,
                     Color.argb(115, 0, 150, 255));
 
-            // Three rotating mechanical rings
             drawRing(canvas, cx, cy, r * 2.5f,
                     rotation, 0.45f, 155, 2.2f);
 
@@ -715,7 +728,6 @@ void requestContactsPermissionThenStart() {
             drawRing(canvas, cx, cy, r * 1.75f,
                     rotation * 1.3f, 0.55f, 220, 3f);
 
-            // Outer reactor structure
             canvas.save();
             canvas.rotate(rotation, cx, cy);
 
@@ -745,7 +757,6 @@ void requestContactsPermissionThenStart() {
 
             canvas.restore();
 
-            // Inner rotating turbine
             canvas.save();
             canvas.rotate(-rotation * 1.8f, cx, cy);
 
@@ -772,7 +783,6 @@ void requestContactsPermissionThenStart() {
 
             canvas.restore();
 
-            // Orbiting energy particles
             for (int i = 0; i < 24; i++) {
 
                 double angle = Math.toRadians(
@@ -795,7 +805,6 @@ void requestContactsPermissionThenStart() {
                 canvas.drawCircle(x, y, dp(2), paint);
             }
 
-            // Central energy chamber
             drawEnergy(canvas, cx, cy, r * 1.25f,
                     Color.argb(210, 0, 190, 255));
 
@@ -818,7 +827,6 @@ void requestContactsPermissionThenStart() {
 
             paint.setShader(null);
 
-            // Energy chamber outline
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2.5f * d);
             paint.setColor(Color.rgb(100, 235, 255));
@@ -829,7 +837,6 @@ void requestContactsPermissionThenStart() {
 
             paint.clearShadowLayer();
 
-            // X23 identity
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(Typeface.create(

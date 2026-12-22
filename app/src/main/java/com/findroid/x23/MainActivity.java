@@ -4,6 +4,7 @@ package com.findroid.x23;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.pm.ActivityInfo;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.animation.ValueAnimator;
@@ -19,121 +20,156 @@ import java.io.FileReader;
 
 public class MainActivity extends Activity {
 
-    LinearLayout root;
+    int blue = Color.rgb(0, 210, 255);
     TextView batteryText;
-    int blue = Color.rgb(0, 190, 255);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installCrashRecorder();
 
-        getWindow().setStatusBarColor(Color.rgb(5, 12, 30));
-        getWindow().setNavigationBarColor(Color.rgb(5, 12, 30));
+        setRequestedOrientation(
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+        getWindow().setStatusBarColor(Color.rgb(2, 8, 22));
+        getWindow().setNavigationBarColor(Color.rgb(2, 8, 22));
 
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(25), dp(20), dp(30));
-        root.setBackgroundColor(Color.rgb(5, 12, 30));
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Color.rgb(2, 8, 22));
 
-        scroll.addView(root);
-        setContentView(scroll);
+        // Animated holographic background.
+        screen.addView(new HolographicBackground(this),
+                new FrameLayout.LayoutParams(-1, -1));
 
-        TextView brand = text("FINDROID X23", 29, Color.WHITE, true);
-        brand.setGravity(Gravity.CENTER);
-        root.addView(brand);
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.setPadding(dp(10), dp(5), dp(10), dp(5));
 
-        TextView subtitle = text(
-                "PERSONAL ANDROID CONTROL SYSTEM", 11, blue, true);
-        subtitle.setGravity(Gravity.CENTER);
+        screen.addView(main,
+                new FrameLayout.LayoutParams(-1, -1));
 
-        addSpace(8);
-        root.addView(subtitle);
-        addSpace(22);
+        // TOP COMMAND BAR.
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView status = text(
-                "● SYSTEM ONLINE", 13,
-                Color.rgb(0, 230, 150), true);
-        status.setGravity(Gravity.CENTER);
-        root.addView(status);
+        TextView brand = text("FINDROID X23", 21,
+                Color.WHITE, true);
+        top.addView(brand,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-        addSpace(12);
+        TextView system = text(
+                "● SYSTEM ONLINE  |  JARVIS INTERFACE",
+                11, Color.rgb(0, 240, 170), true);
+        system.setGravity(Gravity.CENTER);
+        top.addView(system);
 
-        HolographicCoreView hologram = new HolographicCoreView(this);
-        root.addView(hologram,
-                new LinearLayout.LayoutParams(-1, dp(255)));
+        main.addView(top,
+                new LinearLayout.LayoutParams(-1, dp(42)));
 
-        TextView coreTitle = text(
-                "FINDROID X23 CORE", 19, Color.WHITE, true);
-        coreTitle.setGravity(Gravity.CENTER);
-        root.addView(coreTitle);
+        View line = new View(this);
+        line.setBackgroundColor(Color.argb(130, 0, 190, 255));
+        main.addView(line,
+                new LinearLayout.LayoutParams(-1, dp(1)));
+
+        // MAIN THREE-ZONE DASHBOARD.
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(0, dp(5), 0, dp(5));
+
+        main.addView(content,
+                new LinearLayout.LayoutParams(
+                        -1, 0, 1));
+
+        // LEFT CONTROL PANEL.
+        LinearLayout left = panelColumn();
+        content.addView(left,
+                new LinearLayout.LayoutParams(0, -1, 1.05f));
+
+        addHeading(left, "SYSTEM CONTROLS");
+
+        addControl(left, "APPLICATIONS",
+                "Open installed apps", () -> showApps());
+
+        addControl(left, "DEVICE SETTINGS",
+                "Android controls", () -> openSettings());
+
+        addControl(left, "BATTERY STATUS",
+                "Power information", () -> updateBattery());
+
+        // CENTRAL REACTOR.
+        LinearLayout centre = new LinearLayout(this);
+        centre.setGravity(Gravity.CENTER);
+        centre.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout.LayoutParams centreParams =
+                new LinearLayout.LayoutParams(0, -1, 1.9f);
+        centreParams.setMargins(dp(5), 0, dp(5), 0);
+        content.addView(centre, centreParams);
+
+        TextView coreLabel = text(
+                "X23 HOLOGRAPHIC REACTOR",
+                12, blue, true);
+        coreLabel.setGravity(Gravity.CENTER);
+        centre.addView(coreLabel);
+
+        HolographicCoreView core =
+                new HolographicCoreView(this);
+
+        centre.addView(core,
+                new LinearLayout.LayoutParams(-1, 0, 1));
 
         TextView wake = text(
-                "WAKE PHRASE: HEY JARVIS", 11, blue, true);
+                "WAKE PHRASE: HEY JARVIS",
+                10, Color.WHITE, true);
         wake.setGravity(Gravity.CENTER);
-        root.addView(wake);
+        centre.addView(wake);
 
-        TextView voiceStatus = text(
-                "VOICE ENGINE: NOT YET ACTIVATED",
-                10, Color.LTGRAY, false);
-        voiceStatus.setGravity(Gravity.CENTER);
-        root.addView(voiceStatus);
+        TextView voice = text(
+                "VOICE ENGINE: STANDBY",
+                9, Color.LTGRAY, false);
+        voice.setGravity(Gravity.CENTER);
+        centre.addView(voice);
 
-        addSpace(25);
+        // RIGHT CONTROL PANEL.
+        LinearLayout right = panelColumn();
+        content.addView(right,
+                new LinearLayout.LayoutParams(0, -1, 1.05f));
 
-        batteryText = text(
-                "BATTERY: CHECKING...", 14, Color.WHITE, true);
-        batteryText.setGravity(Gravity.CENTER);
-        root.addView(batteryText);
+        addHeading(right, "ASSISTANT MODULES");
+
+        addControl(right, "GESTURE CONTROL",
+                "Air-hand interaction", () -> openGestureControl());
+
+        addControl(right, "VOICE ASSISTANT",
+                "Hey Jarvis information", () -> showVoiceInfo());
+
+        addControl(right, "NOTIFICATIONS",
+                "Notification integration", () -> showNotificationInfo());
+
+        // BOTTOM SYSTEM BAR.
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+
+        batteryText = text("BATTERY: CHECKING",
+                10, Color.WHITE, true);
+        bottom.addView(batteryText,
+                new LinearLayout.LayoutParams(0, -2, 1));
         updateBattery();
 
-        addSpace(25);
-        heading("CONTROL CENTRE");
+        TextView device = text(
+                "ANDROID " + Build.VERSION.RELEASE +
+                "  |  " + Build.MODEL,
+                9, blue, true);
+        device.setGravity(Gravity.RIGHT);
+        bottom.addView(device);
 
-        addButton("APPLICATION LAUNCHER",
-                "Open installed applications",
-                () -> showApps());
+        main.addView(bottom,
+                new LinearLayout.LayoutParams(-1, dp(25)));
 
-        addButton("DEVICE SETTINGS",
-                "Manage your Android device",
-                () -> openSettings());
-
-        addButton("NOTIFICATION CENTRE",
-                "Notification integration is planned",
-                () -> showNotificationInfo());
-
-        addButton("VOICE ASSISTANT",
-                "Hey Jarvis voice activation is planned",
-                () -> showVoiceInfo());
-
-        addButton("GESTURE CONTROL",
-                "Control FINDROID using air-hand movements",
-                () -> openGestureControl());
-
-        addSpace(22);
-        heading("SYSTEM INFORMATION");
-
-        TextView info = text(
-                "DEVICE: " + Build.MODEL +
-                "\nANDROID: " + Build.VERSION.RELEASE +
-                "\nAPP VERSION: 1.2" +
-                "\nENGINE: FINDROID X23",
-                13, Color.LTGRAY, false);
-
-        info.setPadding(dp(16), dp(18), dp(16), dp(18));
-        info.setBackground(panel());
-        root.addView(info);
-
-        addSpace(25);
-
-        TextView footer = text(
-                "FINDROID X23  •  YOUR PERSONAL ANDROID ASSISTANT",
-                10, blue, true);
-        footer.setGravity(Gravity.CENTER);
-        root.addView(footer);
+        setContentView(screen);
     }
 
     int dp(float value) {
@@ -141,8 +177,82 @@ public class MainActivity extends Activity {
                 .getDisplayMetrics().density + 0.5f);
     }
 
+    TextView text(String value, int size,
+                  int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setTypeface(null,
+                bold ? Typeface.BOLD : Typeface.NORMAL);
+        return t;
+    }
+
+    LinearLayout panelColumn() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setGravity(Gravity.CENTER);
+        p.setPadding(dp(5), dp(5), dp(5), dp(5));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(185, 5, 20, 42));
+        bg.setCornerRadius(dp(13));
+        bg.setStroke(dp(1),
+                Color.argb(150, 0, 170, 230));
+        p.setBackground(bg);
+
+        return p;
+    }
+
+    void addHeading(LinearLayout parent, String title) {
+        TextView h = text(title, 10, blue, true);
+        h.setGravity(Gravity.CENTER);
+        h.setPadding(0, dp(5), 0, dp(8));
+        parent.addView(h);
+    }
+
+    void addControl(LinearLayout parent,
+                    String title, String description,
+                    Runnable action) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(9), dp(6), dp(5), dp(6));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(210, 10, 34, 62));
+        bg.setCornerRadius(dp(9));
+        bg.setStroke(dp(1),
+                Color.argb(160, 0, 160, 220));
+        card.setBackground(bg);
+
+        TextView name = text(title, 10, Color.WHITE, true);
+        TextView desc = text(description, 8,
+                Color.LTGRAY, false);
+
+        card.addView(name);
+        card.addView(desc);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, 0, 1);
+        params.setMargins(0, dp(3), 0, dp(3));
+
+        parent.addView(card, params);
+        card.setOnClickListener(v -> action.run());
+    }
+
+    GradientDrawable panel() {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.rgb(12, 27, 52));
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), blue);
+        return bg;
+    }
+
     void installCrashRecorder() {
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+        Thread.setDefaultUncaughtExceptionHandler(
+                (thread, error) -> {
             try {
                 File file = new File(
                         getFilesDir(), "findroid_crash.txt");
@@ -157,24 +267,6 @@ public class MainActivity extends Activity {
                     android.os.Process.myPid());
             System.exit(1);
         });
-    }
-
-    void openGestureControl() {
-        try {
-            Intent intent = new Intent(
-                    MainActivity.this, GestureActivity.class);
-            startActivity(intent);
-        } catch (Exception e) {
-            showError("GESTURE LAUNCH ERROR", e);
-        }
-    }
-
-    void showError(String title, Exception error) {
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMessage(error.toString())
-                .setPositiveButton("OK", null)
-                .show();
     }
 
     @Override
@@ -214,58 +306,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    TextView text(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
-        return t;
-    }
-
-    GradientDrawable panel() {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(12, 27, 52));
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), Color.rgb(0, 115, 175));
-        return bg;
-    }
-
-    void addSpace(int height) {
-        View space = new View(this);
-        root.addView(space,
-                new LinearLayout.LayoutParams(1, dp(height)));
-    }
-
-    void heading(String value) {
-        TextView h = text(value, 15, blue, true);
-        h.setPadding(0, 0, 0, dp(12));
-        root.addView(h);
-    }
-
-    void addButton(String title, String description, Runnable action) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
-        card.setBackground(panel());
-
-        card.addView(text(title, 15, Color.WHITE, true));
-        card.addView(text(description, 11, Color.LTGRAY, false));
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(12);
-        root.addView(card, params);
-
-        card.setOnClickListener(v -> action.run());
-    }
-
     void updateBattery() {
         IntentFilter filter =
                 new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         Intent battery = registerReceiver(null, filter);
 
-        if (battery != null) {
+        if (battery != null && batteryText != null) {
             int level = battery.getIntExtra(
                     BatteryManager.EXTRA_LEVEL, -1);
             int scale = battery.getIntExtra(
@@ -273,9 +319,27 @@ public class MainActivity extends Activity {
 
             if (level >= 0 && scale > 0) {
                 batteryText.setText(
-                        "BATTERY LEVEL: " + (level * 100 / scale) + "%");
+                        "BATTERY: " + (level * 100 / scale) + "%");
             }
         }
+    }
+
+    void openGestureControl() {
+        try {
+            Intent intent = new Intent(
+                    MainActivity.this, GestureActivity.class);
+            startActivity(intent);
+        } catch (Exception e) {
+            showError("GESTURE LAUNCH ERROR", e);
+        }
+    }
+
+    void showError(String title, Exception error) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(error.toString())
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     void showApps() {
@@ -315,7 +379,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("NOTIFICATION CENTRE")
                 .setMessage(
-                        "Notification access will be added " +
+                        "Notification integration will be added " +
                         "in a future development stage.")
                 .setPositiveButton("OK", null)
                 .show();
@@ -332,18 +396,16 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // JARVIS-STYLE HOLOGRAPHIC REACTOR CORE
+    // HOLOGRAPHIC BACKGROUND WITH HUMAN FIGURE.
 
-    public class HolographicCoreView extends View {
+    public class HolographicBackground extends View {
 
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float rotation = 0;
-        float pulse = 0;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         ValueAnimator animator;
+        float movement;
 
-        public HolographicCoreView(Context context) {
-            super(context);
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        public HolographicBackground(Context c) {
+            super(c);
         }
 
         @Override
@@ -351,17 +413,13 @@ public class MainActivity extends Activity {
             super.onAttachedToWindow();
 
             animator = ValueAnimator.ofFloat(0, 360);
-            animator.setDuration(7000);
+            animator.setDuration(12000);
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.setInterpolator(new LinearInterpolator());
-
             animator.addUpdateListener(a -> {
-                rotation = (float) a.getAnimatedValue();
-                pulse = (float) Math.sin(
-                        Math.toRadians(rotation * 2));
+                movement = (float) a.getAnimatedValue();
                 invalidate();
             });
-
             animator.start();
         }
 
@@ -374,7 +432,125 @@ public class MainActivity extends Activity {
             super.onDetachedFromWindow();
         }
 
-        void glow(Canvas c, float x, float y, float r, int color) {
+        void line(Canvas c, float x1, float y1,
+                  float x2, float y2, int color, float width) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(width);
+            p.setColor(color);
+            c.drawLine(x1, y1, x2, y2, p);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            super.onDraw(c);
+
+            float w = getWidth();
+            float h = getHeight();
+            float d = getResources()
+                    .getDisplayMetrics().density;
+
+            // Digital grid.
+            for (int x = 0; x < w; x += dp(28)) {
+                line(c, x, 0, x, h,
+                        Color.argb(22, 0, 180, 255), d);
+            }
+
+            for (int y = 0; y < h; y += dp(28)) {
+                line(c, 0, y, w, y,
+                        Color.argb(22, 0, 180, 255), d);
+            }
+
+            // Moving scan line.
+            float scan = (movement / 360f) * h;
+            line(c, 0, scan, w, scan,
+                    Color.argb(65, 0, 220, 255), 2 * d);
+
+            // Faint holographic human figure.
+            float x = w * 0.82f;
+            float y = h * 0.53f;
+            float s = Math.min(w, h) * 0.22f;
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.2f * d);
+            p.setColor(Color.argb(65, 0, 210, 255));
+            p.setShadowLayer(12 * d, 0, 0,
+                    Color.rgb(0, 140, 255));
+
+            c.drawCircle(x, y - s * 1.35f,
+                    s * 0.23f, p);
+
+            c.drawLine(x, y - s * 1.1f,
+                    x, y + s * 0.25f, p);
+
+            c.drawLine(x, y - s * 0.7f,
+                    x - s * 0.65f, y - s * 0.05f, p);
+
+            c.drawLine(x, y - s * 0.7f,
+                    x + s * 0.65f, y - s * 0.05f, p);
+
+            c.drawLine(x, y + s * 0.25f,
+                    x - s * 0.45f, y + s * 1.2f, p);
+
+            c.drawLine(x, y + s * 0.25f,
+                    x + s * 0.45f, y + s * 1.2f, p);
+
+            p.clearShadowLayer();
+
+            // Holographic floor circles.
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(d);
+            p.setColor(Color.argb(45, 0, 190, 255));
+
+            RectF floor = new RectF(
+                    x - s, y + s * 1.15f,
+                    x + s, y + s * 1.55f);
+            c.drawOval(floor, p);
+        }
+    }
+
+    // CENTRAL ANIMATED X23 REACTOR.
+
+    public class HolographicCoreView extends View {
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float rotation;
+        float pulse;
+        ValueAnimator animator;
+
+        public HolographicCoreView(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+
+            animator = ValueAnimator.ofFloat(0, 360);
+            animator.setDuration(6500);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+
+            animator.addUpdateListener(a -> {
+                rotation = (float) a.getAnimatedValue();
+                pulse = (float) Math.sin(
+                        Math.toRadians(rotation * 2));
+                invalidate();
+            });
+            animator.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        void glow(Canvas c, float x, float y,
+                  float r, int color) {
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(
                     x, y, r,
@@ -396,43 +572,40 @@ public class MainActivity extends Activity {
             float cy = getHeight() / 2f;
             float d = getResources()
                     .getDisplayMetrics().density;
-            float r = Math.min(getWidth(), getHeight()) * 0.29f;
+            float r = Math.min(getWidth(), getHeight()) * 0.24f;
 
-            canvas.save();
+            glow(canvas, cx, cy, r * 3f,
+                    Color.argb(90, 0, 150, 255));
 
-            // Reactor energy glow
-            glow(canvas, cx, cy, r * 2.5f,
-                    Color.argb(100, 0, 160, 255));
-
-            // Three rotating outer rings
+            // Three rotating elliptical rings.
             for (int i = 0; i < 3; i++) {
                 canvas.save();
 
                 canvas.rotate(
                         rotation * (i % 2 == 0 ? 1 : -1)
-                        * (0.5f + i * 0.25f), cx, cy);
+                        * (0.7f + i * 0.25f), cx, cy);
+
+                canvas.scale(1f, 0.55f, cx, cy);
 
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth((2.5f - i * 0.4f) * d);
                 paint.setColor(Color.argb(
-                        150 + i * 30, 0, 190, 255));
+                        170, 0, 195, 255));
 
                 RectF oval = new RectF(
-                        cx - r * (1.35f + i * 0.19f),
-                        cy - r * (1.35f + i * 0.19f),
-                        cx + r * (1.35f + i * 0.19f),
-                        cy + r * (1.35f + i * 0.19f));
+                        cx - r * (1.4f + i * 0.22f),
+                        cy - r * (1.4f + i * 0.22f),
+                        cx + r * (1.4f + i * 0.22f),
+                        cy + r * (1.4f + i * 0.22f));
 
-                canvas.scale(1f, 0.55f, cx, cy);
-
-                canvas.drawArc(oval, 0, 100, false, paint);
+                canvas.drawArc(oval, 0, 105, false, paint);
                 canvas.drawArc(oval, 145, 75, false, paint);
                 canvas.drawArc(oval, 260, 65, false, paint);
 
                 canvas.restore();
             }
 
-            // Inner rotating turbine
+            // Inner turbine.
             canvas.save();
             canvas.rotate(-rotation * 1.8f, cx, cy);
 
@@ -441,36 +614,36 @@ public class MainActivity extends Activity {
             paint.setColor(Color.rgb(0, 220, 255));
 
             RectF turbine = new RectF(
-                    cx - r * 0.95f, cy - r * 0.95f,
-                    cx + r * 0.95f, cy + r * 0.95f);
+                    cx - r, cy - r,
+                    cx + r, cy + r);
 
             for (int i = 0; i < 8; i++) {
                 canvas.drawArc(
-                        turbine, i * 45, 25, false, paint);
+                        turbine, i * 45, 24, false, paint);
             }
             canvas.restore();
 
-            // Orbiting energy particles
+            // Orbiting particles.
             for (int i = 0; i < 18; i++) {
                 double a = Math.toRadians(
                         rotation * (i % 2 == 0 ? 1 : -1)
                         + i * 20);
 
-                float orbit = r * (1.05f + (i % 3) * 0.2f);
+                float orbit = r * (1.1f + (i % 3) * 0.2f);
                 float x = cx + (float) Math.cos(a) * orbit;
-                float y = cy + (float) Math.sin(a) * orbit * 0.65f;
+                float y = cy + (float) Math.sin(a)
+                        * orbit * 0.6f;
 
-                glow(canvas, x, y, 9 * d,
-                        Color.argb(180, 0, 210, 255));
+                glow(canvas, x, y, 8 * d,
+                        Color.argb(190, 0, 210, 255));
 
-                paint.setShader(null);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.WHITE);
-                canvas.drawCircle(x, y, 2.2f * d, paint);
+                canvas.drawCircle(x, y, 2 * d, paint);
             }
 
-            // Central energy sphere
-            glow(canvas, cx, cy, r * 1.05f,
+            // Energy sphere.
+            glow(canvas, cx, cy, r * 1.1f,
                     Color.argb(180, 0, 180, 255));
 
             paint.setStyle(Paint.Style.FILL);
@@ -490,35 +663,19 @@ public class MainActivity extends Activity {
                     r * (0.78f + pulse * 0.015f), paint);
             paint.setShader(null);
 
-            // Bright sphere outline
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2.5f * d);
             paint.setColor(Color.rgb(80, 235, 255));
             canvas.drawCircle(cx, cy, r * 0.78f, paint);
 
-            // Central energy light
-            glow(canvas, cx, cy, r * 0.35f,
-                    Color.argb(170, 0, 220, 255));
-
-            // X23 identity
-            paint.setShader(null);
+            // X23 identity.
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(Typeface.create(
                     "sans-serif-light", Typeface.BOLD));
-            paint.setTextSize(31 * d);
+            paint.setTextSize(29 * d);
             paint.setColor(Color.WHITE);
             canvas.drawText("X23", cx, cy + 10 * d, paint);
-
-            // Reactor label
-            paint.setTextSize(9 * d);
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setColor(Color.rgb(0, 220, 255));
-            canvas.drawText(
-                    "JARVIS REACTOR CORE",
-                    cx, cy + r * 1.75f, paint);
-
-            canvas.restore();
         }
     }
 }

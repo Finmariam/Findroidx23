@@ -37,7 +37,6 @@ public class MainActivity extends Activity {
         FrameLayout screen = new FrameLayout(this);
         screen.setBackgroundColor(Color.rgb(2, 8, 22));
 
-        // Animated holographic background.
         screen.addView(new HolographicBackground(this),
                 new FrameLayout.LayoutParams(-1, -1));
 
@@ -48,19 +47,21 @@ public class MainActivity extends Activity {
         screen.addView(main,
                 new FrameLayout.LayoutParams(-1, -1));
 
-        // TOP COMMAND BAR.
+        // TOP COMMAND BAR
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView brand = text("FINDROID X23", 21,
-                Color.WHITE, true);
+        TextView brand = text(
+                "FINDROID X23", 21, Color.WHITE, true);
+
         top.addView(brand,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView system = text(
                 "● SYSTEM ONLINE  |  JARVIS INTERFACE",
                 11, Color.rgb(0, 240, 170), true);
+
         system.setGravity(Gravity.CENTER);
         top.addView(system);
 
@@ -68,22 +69,24 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, dp(42)));
 
         View line = new View(this);
-        line.setBackgroundColor(Color.argb(130, 0, 190, 255));
+        line.setBackgroundColor(
+                Color.argb(150, 0, 190, 255));
+
         main.addView(line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // MAIN THREE-ZONE DASHBOARD.
+        // MAIN THREE-ZONE DASHBOARD
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.HORIZONTAL);
         content.setGravity(Gravity.CENTER);
         content.setPadding(0, dp(5), 0, dp(5));
 
         main.addView(content,
-                new LinearLayout.LayoutParams(
-                        -1, 0, 1));
+                new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // LEFT CONTROL PANEL.
+        // LEFT PANEL
         LinearLayout left = panelColumn();
+
         content.addView(left,
                 new LinearLayout.LayoutParams(0, -1, 1.05f));
 
@@ -98,19 +101,21 @@ public class MainActivity extends Activity {
         addControl(left, "BATTERY STATUS",
                 "Power information", () -> updateBattery());
 
-        // CENTRAL REACTOR.
+        // CENTRAL REACTOR
         LinearLayout centre = new LinearLayout(this);
         centre.setGravity(Gravity.CENTER);
         centre.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout.LayoutParams centreParams =
                 new LinearLayout.LayoutParams(0, -1, 1.9f);
+
         centreParams.setMargins(dp(5), 0, dp(5), 0);
         content.addView(centre, centreParams);
 
         TextView coreLabel = text(
                 "X23 HOLOGRAPHIC REACTOR",
                 12, blue, true);
+
         coreLabel.setGravity(Gravity.CENTER);
         centre.addView(coreLabel);
 
@@ -123,46 +128,55 @@ public class MainActivity extends Activity {
         TextView wake = text(
                 "WAKE PHRASE: HEY JARVIS",
                 10, Color.WHITE, true);
+
         wake.setGravity(Gravity.CENTER);
         centre.addView(wake);
 
         TextView voice = text(
                 "VOICE ENGINE: STANDBY",
                 9, Color.LTGRAY, false);
+
         voice.setGravity(Gravity.CENTER);
         centre.addView(voice);
 
-        // RIGHT CONTROL PANEL.
+        // RIGHT PANEL
         LinearLayout right = panelColumn();
+
         content.addView(right,
                 new LinearLayout.LayoutParams(0, -1, 1.05f));
 
         addHeading(right, "ASSISTANT MODULES");
 
         addControl(right, "GESTURE CONTROL",
-                "Air-hand interaction", () -> openGestureControl());
+                "Air-hand interaction",
+                () -> openGestureControl());
 
         addControl(right, "VOICE ASSISTANT",
-                "Hey Jarvis information", () -> showVoiceInfo());
+                "Hey Jarvis information",
+                () -> showVoiceInfo());
 
         addControl(right, "NOTIFICATIONS",
-                "Notification integration", () -> showNotificationInfo());
+                "Notification integration",
+                () -> showNotificationInfo());
 
-        // BOTTOM SYSTEM BAR.
+        // BOTTOM SYSTEM BAR
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
 
-        batteryText = text("BATTERY: CHECKING",
-                10, Color.WHITE, true);
+        batteryText = text(
+                "BATTERY: CHECKING", 10, Color.WHITE, true);
+
         bottom.addView(batteryText,
                 new LinearLayout.LayoutParams(0, -2, 1));
+
         updateBattery();
 
         TextView device = text(
                 "ANDROID " + Build.VERSION.RELEASE +
                 "  |  " + Build.MODEL,
                 9, blue, true);
+
         device.setGravity(Gravity.RIGHT);
         bottom.addView(device);
 
@@ -179,12 +193,15 @@ public class MainActivity extends Activity {
 
     TextView text(String value, int size,
                   int color, boolean bold) {
+
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
+
         t.setTypeface(null,
                 bold ? Typeface.BOLD : Typeface.NORMAL);
+
         return t;
     }
 
@@ -195,12 +212,12 @@ public class MainActivity extends Activity {
         p.setPadding(dp(5), dp(5), dp(5), dp(5));
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(185, 5, 20, 42));
+        bg.setColor(Color.argb(205, 4, 17, 39));
         bg.setCornerRadius(dp(13));
         bg.setStroke(dp(1),
-                Color.argb(150, 0, 170, 230));
-        p.setBackground(bg);
+                Color.argb(190, 0, 190, 255));
 
+        p.setBackground(bg);
         return p;
     }
 
@@ -221,24 +238,28 @@ public class MainActivity extends Activity {
         card.setPadding(dp(9), dp(6), dp(5), dp(6));
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(210, 10, 34, 62));
+        bg.setColor(Color.argb(220, 8, 31, 59));
         bg.setCornerRadius(dp(9));
         bg.setStroke(dp(1),
-                Color.argb(160, 0, 160, 220));
+                Color.argb(180, 0, 180, 245));
+
         card.setBackground(bg);
 
-        TextView name = text(title, 10, Color.WHITE, true);
-        TextView desc = text(description, 8,
-                Color.LTGRAY, false);
+        TextView name = text(
+                title, 10, Color.WHITE, true);
+
+        TextView desc = text(
+                description, 8, Color.LTGRAY, false);
 
         card.addView(name);
         card.addView(desc);
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, 0, 1);
-        params.setMargins(0, dp(3), 0, dp(3));
 
+        params.setMargins(0, dp(3), 0, dp(3));
         parent.addView(card, params);
+
         card.setOnClickListener(v -> action.run());
     }
 
@@ -253,18 +274,23 @@ public class MainActivity extends Activity {
     void installCrashRecorder() {
         Thread.setDefaultUncaughtExceptionHandler(
                 (thread, error) -> {
+
             try {
                 File file = new File(
                         getFilesDir(), "findroid_crash.txt");
+
                 PrintWriter writer =
                         new PrintWriter(new FileWriter(file));
+
                 error.printStackTrace(writer);
                 writer.close();
+
             } catch (Exception ignored) {
             }
 
             android.os.Process.killProcess(
                     android.os.Process.myPid());
+
             System.exit(1);
         });
     }
@@ -284,12 +310,14 @@ public class MainActivity extends Activity {
         try {
             BufferedReader reader =
                     new BufferedReader(new FileReader(file));
+
             StringBuilder report = new StringBuilder();
             String line;
 
             while ((line = reader.readLine()) != null) {
                 report.append(line).append("\n");
             }
+
             reader.close();
 
             new AlertDialog.Builder(this)
@@ -299,6 +327,7 @@ public class MainActivity extends Activity {
                     .show();
 
             file.delete();
+
         } catch (Exception e) {
             Toast.makeText(this,
                     "Could not read crash report",
@@ -309,11 +338,14 @@ public class MainActivity extends Activity {
     void updateBattery() {
         IntentFilter filter =
                 new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+
         Intent battery = registerReceiver(null, filter);
 
         if (battery != null && batteryText != null) {
+
             int level = battery.getIntExtra(
                     BatteryManager.EXTRA_LEVEL, -1);
+
             int scale = battery.getIntExtra(
                     BatteryManager.EXTRA_SCALE, -1);
 
@@ -328,7 +360,9 @@ public class MainActivity extends Activity {
         try {
             Intent intent = new Intent(
                     MainActivity.this, GestureActivity.class);
+
             startActivity(intent);
+
         } catch (Exception e) {
             showError("GESTURE LAUNCH ERROR", e);
         }
@@ -359,12 +393,17 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("APPLICATIONS")
                 .setItems(names, (dialog, which) -> {
+
                     String packageName =
                             apps.get(which).activityInfo.packageName;
+
                     Intent launch =
                             getPackageManager().getLaunchIntentForPackage(
                                     packageName);
-                    if (launch != null) startActivity(launch);
+
+                    if (launch != null) {
+                        startActivity(launch);
+                    }
                 })
                 .setNegativeButton("CLOSE", null)
                 .show();
@@ -396,16 +435,25 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // HOLOGRAPHIC BACKGROUND WITH HUMAN FIGURE.
+    // PREMIUM HOLOGRAPHIC BACKGROUND
 
     public class HolographicBackground extends View {
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         ValueAnimator animator;
-        float movement;
+
+        float movement = 0;
+        float[] particleX = new float[32];
+        float[] particleY = new float[32];
 
         public HolographicBackground(Context c) {
             super(c);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+
+            for (int i = 0; i < 32; i++) {
+                particleX[i] = (float) Math.random();
+                particleY[i] = (float) Math.random();
+            }
         }
 
         @Override
@@ -413,13 +461,15 @@ public class MainActivity extends Activity {
             super.onAttachedToWindow();
 
             animator = ValueAnimator.ofFloat(0, 360);
-            animator.setDuration(12000);
+            animator.setDuration(14000);
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.setInterpolator(new LinearInterpolator());
+
             animator.addUpdateListener(a -> {
                 movement = (float) a.getAnimatedValue();
                 invalidate();
             });
+
             animator.start();
         }
 
@@ -429,15 +479,218 @@ public class MainActivity extends Activity {
                 animator.cancel();
                 animator = null;
             }
+
             super.onDetachedFromWindow();
         }
 
-        void line(Canvas c, float x1, float y1,
-                  float x2, float y2, int color, float width) {
+        void drawLine(Canvas c, float x1, float y1,
+                      float x2, float y2,
+                      int color, float width) {
+
+            p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(width);
             p.setColor(color);
+            p.clearShadowLayer();
+
             c.drawLine(x1, y1, x2, y2, p);
+        }
+
+        void glowingLine(Canvas c, float x1, float y1,
+                         float x2, float y2,
+                         float width, int alpha) {
+
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(width);
+            p.setColor(Color.argb(alpha, 0, 210, 255));
+            p.setShadowLayer(dp(9), 0, 0,
+                    Color.rgb(0, 150, 255));
+
+            c.drawLine(x1, y1, x2, y2, p);
+            p.clearShadowLayer();
+        }
+
+        void joint(Canvas c, float x, float y, float radius) {
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.rgb(0, 225, 255));
+            p.setShadowLayer(dp(12), 0, 0,
+                    Color.rgb(0, 130, 255));
+
+            c.drawCircle(x, y, radius, p);
+            p.clearShadowLayer();
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1));
+            p.setColor(Color.argb(180, 170, 245, 255));
+            c.drawCircle(x, y, radius * 1.8f, p);
+        }
+
+        void drawHuman(Canvas c, float x, float y, float s) {
+
+            c.save();
+
+            c.translate(x, y);
+            c.scale(s, s);
+
+            int alpha = 125 + (int) (
+                    25 * Math.sin(Math.toRadians(movement * 2)));
+
+            // Outer holographic aura
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(13, 0, 180, 255));
+            c.drawOval(-0.85f, -1.45f,
+                    0.85f, 1.75f, p);
+
+            // Head
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(0.035f);
+            p.setColor(Color.argb(alpha, 60, 220, 255));
+            p.setShadowLayer(dp(12) / s, 0, 0,
+                    Color.rgb(0, 160, 255));
+
+            RectF head = new RectF(
+                    -0.23f, -1.48f,
+                    0.23f, -0.98f);
+
+            c.drawOval(head, p);
+
+            p.clearShadowLayer();
+
+            // Face details
+            drawLine(c, -0.13f, -1.28f,
+                    -0.06f, -1.28f,
+                    Color.argb(180, 100, 235, 255), 0.018f);
+
+            drawLine(c, 0.06f, -1.28f,
+                    0.13f, -1.28f,
+                    Color.argb(180, 100, 235, 255), 0.018f);
+
+            drawLine(c, -0.07f, -1.12f,
+                    0.07f, -1.12f,
+                    Color.argb(130, 100, 235, 255), 0.014f);
+
+            // Neck
+            glowingLine(c, -0.09f, -0.99f,
+                    -0.09f, -0.83f, 0.025f, alpha);
+
+            glowingLine(c, 0.09f, -0.99f,
+                    0.09f, -0.83f, 0.025f, alpha);
+
+            // Shoulders and chest
+            glowingLine(c, -0.09f, -0.83f,
+                    -0.43f, -0.72f, 0.035f, alpha);
+
+            glowingLine(c, 0.09f, -0.83f,
+                    0.43f, -0.72f, 0.035f, alpha);
+
+            glowingLine(c, -0.43f, -0.72f,
+                    -0.34f, -0.25f, 0.035f, alpha);
+
+            glowingLine(c, 0.43f, -0.72f,
+                    0.34f, -0.25f, 0.035f, alpha);
+
+            glowingLine(c, -0.34f, -0.25f,
+                    -0.27f, 0.15f, 0.035f, alpha);
+
+            glowingLine(c, 0.34f, -0.25f,
+                    0.27f, 0.15f, 0.035f, alpha);
+
+            glowingLine(c, -0.27f, 0.15f,
+                    0.27f, 0.15f, 0.035f, alpha);
+
+            // Body centre
+            glowingLine(c, 0, -0.79f,
+                    0, 0.12f, 0.022f, alpha);
+
+            // Chest energy circuits
+            for (int i = 0; i < 3; i++) {
+                float yy = -0.58f + i * 0.19f;
+
+                drawLine(c, -0.20f, yy,
+                        0.20f, yy,
+                        Color.argb(125, 0, 210, 255),
+                        0.012f);
+            }
+
+            // Arms
+            glowingLine(c, -0.43f, -0.72f,
+                    -0.59f, -0.35f, 0.04f, alpha);
+
+            glowingLine(c, -0.59f, -0.35f,
+                    -0.72f, 0.12f, 0.035f, alpha);
+
+            glowingLine(c, 0.43f, -0.72f,
+                    0.59f, -0.35f, 0.04f, alpha);
+
+            glowingLine(c, 0.59f, -0.35f,
+                    0.72f, 0.12f, 0.035f, alpha);
+
+            // Hands
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(0.025f);
+            p.setColor(Color.argb(alpha, 0, 220, 255));
+
+            c.drawCircle(-0.72f, 0.17f, 0.10f, p);
+            c.drawCircle(0.72f, 0.17f, 0.10f, p);
+
+            // Waist
+            glowingLine(c, -0.27f, 0.15f,
+                    -0.22f, 0.38f, 0.035f, alpha);
+
+            glowingLine(c, 0.27f, 0.15f,
+                    0.22f, 0.38f, 0.035f, alpha);
+
+            glowingLine(c, -0.22f, 0.38f,
+                    0.22f, 0.38f, 0.035f, alpha);
+
+            // Legs
+            glowingLine(c, -0.22f, 0.38f,
+                    -0.31f, 0.88f, 0.045f, alpha);
+
+            glowingLine(c, -0.31f, 0.88f,
+                    -0.38f, 1.45f, 0.04f, alpha);
+
+            glowingLine(c, 0.22f, 0.38f,
+                    0.31f, 0.88f, 0.045f, alpha);
+
+            glowingLine(c, 0.31f, 0.88f,
+                    0.38f, 1.45f, 0.04f, alpha);
+
+            // Foot outlines
+            glowingLine(c, -0.38f, 1.45f,
+                    -0.56f, 1.53f, 0.035f, alpha);
+
+            glowingLine(c, 0.38f, 1.45f,
+                    0.56f, 1.53f, 0.035f, alpha);
+
+            // Glowing joints
+            joint(c, -0.43f, -0.72f, 0.045f);
+            joint(c, 0.43f, -0.72f, 0.045f);
+            joint(c, -0.59f, -0.35f, 0.045f);
+            joint(c, 0.59f, -0.35f, 0.045f);
+            joint(c, -0.72f, 0.12f, 0.045f);
+            joint(c, 0.72f, 0.12f, 0.045f);
+            joint(c, -0.22f, 0.38f, 0.045f);
+            joint(c, 0.22f, 0.38f, 0.045f);
+            joint(c, -0.31f, 0.88f, 0.045f);
+            joint(c, 0.31f, 0.88f, 0.045f);
+
+            // Scanning rings around body
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(0.012f);
+            p.setColor(Color.argb(90, 0, 200, 255));
+
+            c.drawOval(-0.60f, -1.58f,
+                    0.60f, 1.62f, p);
+
+            c.drawOval(-0.76f, -1.58f,
+                    0.76f, 1.62f, p);
+
+            c.restore();
         }
 
         @Override
@@ -449,70 +702,150 @@ public class MainActivity extends Activity {
             float d = getResources()
                     .getDisplayMetrics().density;
 
-            // Digital grid.
+            // Dark blue atmospheric background
+            p.setShader(new LinearGradient(
+                    0, 0, w, h,
+                    new int[] {
+                            Color.rgb(2, 8, 22),
+                            Color.rgb(4, 18, 43),
+                            Color.rgb(2, 8, 22)
+                    },
+                    null, Shader.TileMode.CLAMP));
+
+            p.setStyle(Paint.Style.FILL);
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+
+            // Digital grid
             for (int x = 0; x < w; x += dp(28)) {
-                line(c, x, 0, x, h,
-                        Color.argb(22, 0, 180, 255), d);
+                drawLine(c, x, 0, x, h,
+                        Color.argb(27, 0, 185, 255), d);
             }
 
             for (int y = 0; y < h; y += dp(28)) {
-                line(c, 0, y, w, y,
-                        Color.argb(22, 0, 180, 255), d);
+                drawLine(c, 0, y, w, y,
+                        Color.argb(27, 0, 185, 255), d);
             }
 
-            // Moving scan line.
+            // Moving scan beam
             float scan = (movement / 360f) * h;
-            line(c, 0, scan, w, scan,
-                    Color.argb(65, 0, 220, 255), 2 * d);
 
-            // Faint holographic human figure.
-            float x = w * 0.82f;
-            float y = h * 0.53f;
-            float s = Math.min(w, h) * 0.22f;
+            p.setShader(new LinearGradient(
+                    0, scan - dp(30),
+                    0, scan + dp(30),
+                    new int[] {
+                            Color.TRANSPARENT,
+                            Color.argb(45, 0, 200, 255),
+                            Color.TRANSPARENT
+                    },
+                    null, Shader.TileMode.CLAMP));
+
+            c.drawRect(0, scan - dp(30),
+                    w, scan + dp(30), p);
+
+            p.setShader(null);
+
+            drawLine(c, 0, scan, w, scan,
+                    Color.argb(100, 0, 220, 255), 2 * d);
+
+            // Floating holographic particles
+            for (int i = 0; i < particleX.length; i++) {
+
+                float x = particleX[i] * w;
+
+                float y = (particleY[i] * h
+                        + movement * (0.35f + (i % 4) * 0.1f))
+                        % h;
+
+                float radius = (1.2f + (i % 3)) * d;
+
+                p.setShader(null);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb(
+                        130, 0, 210, 255));
+
+                p.setShadowLayer(dp(7), 0, 0,
+                        Color.rgb(0, 140, 255));
+
+                c.drawCircle(x, y, radius, p);
+                p.clearShadowLayer();
+            }
+
+            // Central holographic human
+            float humanX = w * 0.50f;
+            float humanY = h * 0.49f;
+            float humanScale = Math.min(w, h) * 0.245f;
+
+            drawHuman(c, humanX, humanY, humanScale);
+
+            // Holographic floor projection
+            float floorY = h * 0.91f;
 
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2.2f * d);
-            p.setColor(Color.argb(65, 0, 210, 255));
-            p.setShadowLayer(12 * d, 0, 0,
-                    Color.rgb(0, 140, 255));
+            p.setStrokeWidth(d);
+            p.setColor(Color.argb(100, 0, 190, 255));
+            p.setShadowLayer(dp(10), 0, 0,
+                    Color.rgb(0, 120, 255));
 
-            c.drawCircle(x, y - s * 1.35f,
-                    s * 0.23f, p);
+            for (int i = 0; i < 4; i++) {
+                RectF floor = new RectF(
+                        humanX - dp(35 + i * 13),
+                        floorY - dp(7 + i * 2),
+                        humanX + dp(35 + i * 13),
+                        floorY + dp(7 + i * 2));
 
-            c.drawLine(x, y - s * 1.1f,
-                    x, y + s * 0.25f, p);
-
-            c.drawLine(x, y - s * 0.7f,
-                    x - s * 0.65f, y - s * 0.05f, p);
-
-            c.drawLine(x, y - s * 0.7f,
-                    x + s * 0.65f, y - s * 0.05f, p);
-
-            c.drawLine(x, y + s * 0.25f,
-                    x - s * 0.45f, y + s * 1.2f, p);
-
-            c.drawLine(x, y + s * 0.25f,
-                    x + s * 0.45f, y + s * 1.2f, p);
+                c.drawOval(floor, p);
+            }
 
             p.clearShadowLayer();
 
-            // Holographic floor circles.
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(d);
-            p.setColor(Color.argb(45, 0, 190, 255));
+            // Corner interface markers
+            float corner = dp(20);
+            float length = dp(22);
 
-            RectF floor = new RectF(
-                    x - s, y + s * 1.15f,
-                    x + s, y + s * 1.55f);
-            c.drawOval(floor, p);
+            int markerColor =
+                    Color.argb(170, 0, 210, 255);
+
+            drawLine(c, corner, corner,
+                    corner + length, corner,
+                    markerColor, 2 * d);
+
+            drawLine(c, corner, corner,
+                    corner, corner + length,
+                    markerColor, 2 * d);
+
+            drawLine(c, w - corner, corner,
+                    w - corner - length, corner,
+                    markerColor, 2 * d);
+
+            drawLine(c, w - corner, corner,
+                    w - corner, corner + length,
+                    markerColor, 2 * d);
+
+            drawLine(c, corner, h - corner,
+                    corner + length, h - corner,
+                    markerColor, 2 * d);
+
+            drawLine(c, corner, h - corner,
+                    corner, h - corner - length,
+                    markerColor, 2 * d);
+
+            drawLine(c, w - corner, h - corner,
+                    w - corner - length, h - corner,
+                    markerColor, 2 * d);
+
+            drawLine(c, w - corner, h - corner,
+                    w - corner, h - corner - length,
+                    markerColor, 2 * d);
         }
     }
 
-    // CENTRAL ANIMATED X23 REACTOR.
+    // CENTRAL ANIMATED X23 REACTOR
 
     public class HolographicCoreView extends View {
 
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
         float rotation;
         float pulse;
         ValueAnimator animator;
@@ -533,10 +866,13 @@ public class MainActivity extends Activity {
 
             animator.addUpdateListener(a -> {
                 rotation = (float) a.getAnimatedValue();
+
                 pulse = (float) Math.sin(
                         Math.toRadians(rotation * 2));
+
                 invalidate();
             });
+
             animator.start();
         }
 
@@ -546,12 +882,15 @@ public class MainActivity extends Activity {
                 animator.cancel();
                 animator = null;
             }
+
             super.onDetachedFromWindow();
         }
 
         void glow(Canvas c, float x, float y,
                   float r, int color) {
+
             paint.setStyle(Paint.Style.FILL);
+
             paint.setShader(new RadialGradient(
                     x, y, r,
                     new int[] {
@@ -560,6 +899,7 @@ public class MainActivity extends Activity {
                             Color.TRANSPARENT
                     },
                     null, Shader.TileMode.CLAMP));
+
             c.drawCircle(x, y, r, paint);
             paint.setShader(null);
         }
@@ -570,27 +910,39 @@ public class MainActivity extends Activity {
 
             float cx = getWidth() / 2f;
             float cy = getHeight() / 2f;
+
             float d = getResources()
                     .getDisplayMetrics().density;
-            float r = Math.min(getWidth(), getHeight()) * 0.24f;
 
+            float r = Math.min(
+                    getWidth(), getHeight()) * 0.24f;
+
+            // Outer energy field
             glow(canvas, cx, cy, r * 3f,
                     Color.argb(90, 0, 150, 255));
 
-            // Three rotating elliptical rings.
+            // Three rotating reactor rings
             for (int i = 0; i < 3; i++) {
+
                 canvas.save();
 
                 canvas.rotate(
                         rotation * (i % 2 == 0 ? 1 : -1)
-                        * (0.7f + i * 0.25f), cx, cy);
+                        * (0.7f + i * 0.25f),
+                        cx, cy);
 
                 canvas.scale(1f, 0.55f, cx, cy);
 
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth((2.5f - i * 0.4f) * d);
-                paint.setColor(Color.argb(
-                        170, 0, 195, 255));
+                paint.setStrokeWidth(
+                        (2.5f - i * 0.4f) * d);
+
+                paint.setColor(
+                        Color.argb(190, 0, 210, 255));
+
+                paint.setShadowLayer(
+                        dp(7), 0, 0,
+                        Color.rgb(0, 140, 255));
 
                 RectF oval = new RectF(
                         cx - r * (1.4f + i * 0.22f),
@@ -602,10 +954,11 @@ public class MainActivity extends Activity {
                 canvas.drawArc(oval, 145, 75, false, paint);
                 canvas.drawArc(oval, 260, 65, false, paint);
 
+                paint.clearShadowLayer();
                 canvas.restore();
             }
 
-            // Inner turbine.
+            // Inner turbine
             canvas.save();
             canvas.rotate(-rotation * 1.8f, cx, cy);
 
@@ -621,16 +974,20 @@ public class MainActivity extends Activity {
                 canvas.drawArc(
                         turbine, i * 45, 24, false, paint);
             }
+
             canvas.restore();
 
-            // Orbiting particles.
+            // Orbiting energy particles
             for (int i = 0; i < 18; i++) {
+
                 double a = Math.toRadians(
                         rotation * (i % 2 == 0 ? 1 : -1)
                         + i * 20);
 
                 float orbit = r * (1.1f + (i % 3) * 0.2f);
+
                 float x = cx + (float) Math.cos(a) * orbit;
+
                 float y = cy + (float) Math.sin(a)
                         * orbit * 0.6f;
 
@@ -639,14 +996,16 @@ public class MainActivity extends Activity {
 
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.WHITE);
+
                 canvas.drawCircle(x, y, 2 * d, paint);
             }
 
-            // Energy sphere.
+            // Energy sphere
             glow(canvas, cx, cy, r * 1.1f,
                     Color.argb(180, 0, 180, 255));
 
             paint.setStyle(Paint.Style.FILL);
+
             paint.setShader(new RadialGradient(
                     cx - r * 0.2f,
                     cy - r * 0.2f,
@@ -661,21 +1020,28 @@ public class MainActivity extends Activity {
 
             canvas.drawCircle(cx, cy,
                     r * (0.78f + pulse * 0.015f), paint);
+
             paint.setShader(null);
 
+            // Sphere outline
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2.5f * d);
             paint.setColor(Color.rgb(80, 235, 255));
+
             canvas.drawCircle(cx, cy, r * 0.78f, paint);
 
-            // X23 identity.
+            // X23 identity
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.CENTER);
+
             paint.setTypeface(Typeface.create(
                     "sans-serif-light", Typeface.BOLD));
+
             paint.setTextSize(29 * d);
             paint.setColor(Color.WHITE);
-            canvas.drawText("X23", cx, cy + 10 * d, paint);
+
+            canvas.drawText(
+                    "X23", cx, cy + 10 * d, paint);
         }
     }
 }

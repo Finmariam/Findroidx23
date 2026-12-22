@@ -279,6 +279,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         } catch (e: Exception) {
             wakeMode = false
+
             updateNotification(
                 "Wake listening error: ${e.message}"
             )
@@ -303,6 +304,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         if (
             spoken.contains("hey jarvis") ||
+            spoken.contains("hey javris") ||
+            spoken.contains("hey javrus") ||
+            spoken.contains("hey jarvus") ||
             spoken.contains("hey jaws") ||
             spoken.contains("a jarvis")
         ) {
@@ -319,7 +323,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
         stopCurrentSpeechService()
 
-        updateNotification("Jarvis detected. Preparing command listening.")
+        updateNotification(
+            "Jarvis detected. Preparing command listening."
+        )
 
         speak("Yes, I am listening.", false)
 
@@ -410,6 +416,25 @@ class VoiceAssistantService : Service(), RecognitionListener {
     private fun handleRecognizedText(hypothesis: String?) {
         if (!running || !processingCommand || resultHandled) return
 
+        val rawCommand = try {
+            JSONObject(hypothesis ?: "{}")
+                .optString("text", "")
+                .lowercase(Locale.US)
+                .replace(Regex("[^a-z ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        } catch (_: Exception) {
+            ""
+        }
+
+        // Remove the wake phrase if Vosk includes it in the command.
+        val command = rawCommand.replace(
+            Regex(
+                "^(hey )?(jarvis|javris|javrus|jarvus|jaws|a jarvis)\\b\\s*"
+            ),
+            ""
+        ).trim()
+
         resultHandled = true
 
         handler.post {
@@ -418,11 +443,11 @@ class VoiceAssistantService : Service(), RecognitionListener {
             try {
                 stopCurrentSpeechService()
 
-                val command = JSONObject(
-                    hypothesis ?: "{}"
-                ).optString("text", "")
-                    .lowercase(Locale.US)
-                    .trim()
+                if (command.isBlank()) {
+                    processingCommand = false
+                    startWakeWord()
+                    return@post
+                }
 
                 processCommand(command)
 
@@ -519,7 +544,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 )
             }
 
-            command.contains("time") -> {
+            command.contains("time") ||
+                command.contains("what time") -> {
+
                 val time = java.text.SimpleDateFormat(
                     "h:mm a",
                     Locale.getDefault()

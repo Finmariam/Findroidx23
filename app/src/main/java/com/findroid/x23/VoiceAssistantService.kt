@@ -29,6 +29,9 @@ class VoiceAssistantService : Service(), RecognitionListener {
         const val ACTION_STOP = "com.findroid.x23.VOICE_STOP"
         private const val CHANNEL = "findroid_voice"
         private const val NOTIFICATION_ID = 2301
+
+        private const val WAKE_GRAMMAR =
+            """["hey jarvis","hey jervis","hey javris","hey javrus","hey jarvus","hey charvis","hey service","hey drivers","hey jarvis please","a jarvis","[unk]"]"""
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -268,7 +271,15 @@ class VoiceAssistantService : Service(), RecognitionListener {
             val activeModel = model
                 ?: throw Exception("Speech model unavailable")
 
-            val recognizer = Recognizer(activeModel, 16000.0f)
+            val recognizer = try {
+                Recognizer(
+                    activeModel,
+                    16000.0f,
+                    WAKE_GRAMMAR
+                )
+            } catch (_: Exception) {
+                Recognizer(activeModel, 16000.0f)
+            }
 
             speechService = SpeechService(
                 recognizer,
@@ -304,19 +315,24 @@ class VoiceAssistantService : Service(), RecognitionListener {
             ?.trim()
             ?: return
 
-        if (spoken.isNotBlank()) {
-            updateNotification("Hearing: $spoken")
-        }
+        if (spoken.isBlank() || spoken == "unk") return
 
-        if (
-            spoken.contains("hey jarvis") ||
-            spoken.contains("hey javris") ||
-            spoken.contains("hey javrus") ||
-            spoken.contains("hey jarvus") ||
-            spoken.contains("hey jervis") ||
-            spoken.contains("hey jaws") ||
-            spoken.contains("a jarvis")
-        ) {
+        updateNotification("Hearing: $spoken")
+
+        val wakePhrases = listOf(
+            "hey jarvis",
+            "hey jervis",
+            "hey javris",
+            "hey javrus",
+            "hey jarvus",
+            "hey charvis",
+            "hey service",
+            "hey drivers",
+            "hey jarvis please",
+            "a jarvis"
+        )
+
+        if (wakePhrases.any { spoken.contains(it) }) {
             triggerWakeWord()
         }
     }

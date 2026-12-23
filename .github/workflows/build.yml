@@ -4,6 +4,9 @@ name: FINDROID X23 APK Builder
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -53,3 +56,15 @@ jobs:
           name: FINDROID-X23-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish FINDROID X23 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v2.1 >/dev/null 2>&1; then
+            gh release upload v2.1 app/build/outputs/apk/release/app-release.apk --clobber
+          else
+            gh release create v2.1 app/build/outputs/apk/release/app-release.apk \
+              --title "FINDROID X23 v2.1" \
+              --notes "Voice command handling improvements and built-in updater."
+          fi

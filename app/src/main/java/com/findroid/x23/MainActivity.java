@@ -341,8 +341,21 @@ public class MainActivity extends Activity {
     }
 
     void openSettings() {
-        startActivity(new Intent(
-                android.provider.Settings.ACTION_SETTINGS));
+        new AlertDialog.Builder(this)
+            .setTitle("FINDROID SETTINGS")
+            .setItems(new String[] {
+                "CHECK FOR UPDATES",
+                "ANDROID SETTINGS",
+                "CLOSE"
+            }, (dialog, which) -> {
+                if (which == 0) {
+                    UpdateManager.check(this);
+                } else if (which == 1) {
+                    startActivity(new Intent(
+                        android.provider.Settings.ACTION_SETTINGS));
+                }
+            })
+            .show();
     }
 
     void showNotificationInfo() {

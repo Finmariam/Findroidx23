@@ -31,7 +31,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
         private const val NOTIFICATION_ID = 2301
 
         private const val WAKE_GRAMMAR =
-            """["hey jarvis","hey jervis","hey javris","hey javrus","hey jarvus","hey charvis","hey service","hey drivers","hey jarvis please","a jarvis","[unk]"]"""
+            """["hey jarvis","hey jervis","hey javris","hey javrus","hey jarvus","hey charvis","hey service","hey drivers","hey jarvis please","a jarvis"]"""
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -313,7 +313,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
             ?.trim()
             ?: return
 
-        if (spoken.isBlank() || spoken == "unk") return
+        if (spoken.isBlank() || spoken.split(" ").all { it == "unk" }) return
 
         updateNotification("Hearing: $spoken")
 
@@ -414,8 +414,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 checkWakePhrase(text)
             } catch (_: Exception) {
             }
-        } else {
-            handleRecognizedText(hypothesis)
         }
     }
 
@@ -446,6 +444,17 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 .trim()
         } catch (_: Exception) {
             ""
+        }
+
+        if (rawCommand.isBlank() ||
+            rawCommand.split(" ").all { it == "unk" }) {
+            stopCurrentSpeechService()
+            processingCommand = false
+            resultHandled = true
+            handler.postDelayed({
+                if (running) startWakeWord()
+            }, 500)
+            return
         }
 
         resultHandled = true

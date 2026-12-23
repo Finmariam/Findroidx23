@@ -163,9 +163,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
             model = Model(directory.absolutePath)
 
             handler.post {
-                if (running) {
-                    startWakeWord()
-                }
+                if (running) startWakeWord()
             }
 
         } catch (e: Exception) {
@@ -450,13 +448,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
             ""
         }
 
-        val command = rawCommand.replace(
-            Regex(
-                "^(hey )?(jarvis|javris|javrus|jarvus|jaws|a jarvis)\\b\\s*"
-            ),
-            ""
-        ).trim()
-
         resultHandled = true
 
         handler.post {
@@ -464,6 +455,30 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             try {
                 stopCurrentSpeechService()
+
+                if (isWakePhrase(rawCommand)) {
+                    processingCommand = true
+                    wakeMode = false
+
+                    updateNotification("Jarvis detected. Listening.")
+
+                    speak("Yes, I am listening.", false)
+
+                    handler.postDelayed({
+                        if (running && processingCommand) {
+                            startCommandRecognition()
+                        }
+                    }, 1800)
+
+                    return@post
+                }
+
+                val command = rawCommand.replace(
+                    Regex(
+                        "^(hey )?(jarvis|jervis|javris|javrus|jarvus|charvis|service|drivers|jaws|a jarvis)\\b\\s*"
+                    ),
+                    ""
+                ).trim()
 
                 if (command.isBlank()) {
                     processingCommand = false
@@ -477,6 +492,24 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 processingCommand = false
                 if (running) startWakeWord()
             }
+        }
+    }
+
+    private fun isWakePhrase(text: String): Boolean {
+        val phrases = listOf(
+            "hey jarvis",
+            "hey jervis",
+            "hey javris",
+            "hey javrus",
+            "hey jarvus",
+            "hey charvis",
+            "hey service",
+            "hey drivers",
+            "a jarvis"
+        )
+
+        return phrases.any {
+            text == it || text.startsWith("$it ")
         }
     }
 
@@ -764,9 +797,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
                             processingCommand = false
                             resultHandled = false
 
-                            if (running) {
-                                startWakeWord()
-                            }
+                            if (running) startWakeWord()
                         }
                     }
                 }
@@ -777,9 +808,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
                             processingCommand = false
                             resultHandled = false
 
-                            if (running) {
-                                startWakeWord()
-                            }
+                            if (running) startWakeWord()
                         }
                     }
                 }

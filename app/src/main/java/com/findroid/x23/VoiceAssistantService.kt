@@ -304,11 +304,16 @@ class VoiceAssistantService : Service(), RecognitionListener {
             ?.trim()
             ?: return
 
+        if (spoken.isNotBlank()) {
+            updateNotification("Hearing: $spoken")
+        }
+
         if (
             spoken.contains("hey jarvis") ||
             spoken.contains("hey javris") ||
             spoken.contains("hey javrus") ||
             spoken.contains("hey jarvus") ||
+            spoken.contains("hey jervis") ||
             spoken.contains("hey jaws") ||
             spoken.contains("a jarvis")
         ) {
@@ -429,7 +434,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
             ""
         }
 
-        // Remove the wake phrase if Vosk includes it in the command.
         val command = rawCommand.replace(
             Regex(
                 "^(hey )?(jarvis|javris|javrus|jarvus|jaws|a jarvis)\\b\\s*"
@@ -498,7 +502,6 @@ class VoiceAssistantService : Service(), RecognitionListener {
         }
     }
 
-    // Search saved contacts and open the phone dialer.
     private fun callContact(name: String) {
         try {
             if (checkSelfPermission(

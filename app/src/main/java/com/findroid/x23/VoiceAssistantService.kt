@@ -679,10 +679,23 @@ class VoiceAssistantService : Service(), RecognitionListener {
                 }
             }
 
-            command.startsWith("open ") -> {
-                launchApp(
-                    command.removePrefix("open ").trim()
-                )
+            command.startsWith("open ") ||
+                command.startsWith("launch ") ||
+                command.startsWith("start ") ||
+                command.startsWith("run ") ||
+                command.startsWith("go to ") ||
+                command.startsWith("switch to ") -> {
+
+                val appName = command.replace(
+                    Regex("^(open|launch|start|run|go to|switch to)\\s+"),
+                    ""
+                ).trim()
+                    .removePrefix("the ")
+                    .removeSuffix(" application")
+                    .removeSuffix(" app")
+                    .trim()
+
+                launchApp(appName)
             }
 
             command.contains("hello") ||
@@ -738,27 +751,59 @@ class VoiceAssistantService : Service(), RecognitionListener {
     private fun launchApp(name: String) {
         try {
             val pm = packageManager
-            val intent = Intent(Intent.ACTION_MAIN)
-            intent.addCategory(Intent.CATEGORY_LAUNCHER)
 
-            val apps = pm.queryIntentActivities(intent, 0)
+            val normalized = name.lowercase(Locale.US)
+                .replace(Regex("[^a-z0-9 ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .replace("whats app", "whatsapp")
+                .replace("tik tok", "tiktok")
+                .replace("you tube", "youtube")
 
-            val match = apps.firstOrNull {
-                it.loadLabel(pm).toString()
-                    .lowercase(Locale.US)
-                    .contains(name)
-            }
-
-            if (match == null) {
-                speak("I could not find $name.", true)
+            if (normalized.isBlank()) {
+                speak("Please say the application name.", true)
                 return
             }
 
-            val packageName = match.activityInfo.packageName
-            val launch = pm.getLaunchIntentForPackage(packageName)
+            val preferredPackage = when (normalized) {
+                "whatsapp",
+                "whatsapp business" -> "com.whatsapp.w4b"
+                else -> null
+            }
+
+            val launch = if (preferredPackage != null) {
+                pm.getLaunchIntentForPackage(preferredPackage)
+            } else {
+                val intent = Intent(Intent.ACTION_MAIN)
+                intent.addCategory(Intent.CATEGORY_LAUNCHER)
+
+                val apps = pm.queryIntentActivities(intent, 0)
+
+                val matches = apps.mapNotNull { info ->
+                    val label = info.loadLabel(pm).toString()
+                        .lowercase(Locale.US)
+                        .replace(Regex("[^a-z0-9 ]"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+
+                    Triple(info, label, info.activityInfo.packageName)
+                }
+
+                val match = matches.firstOrNull {
+                    it.second == normalized
+                } ?: matches.firstOrNull {
+                    it.second.startsWith("$normalized ")
+                } ?: matches.firstOrNull {
+                    it.second.contains(normalized)
+                }
+
+                match?.let {
+                    pm.getLaunchIntentForPackage(it.third)
+                }
+            }
 
             if (launch == null) {
-                speak("I cannot open that application.", true)
+                speak("I could not find $name.", true)
                 return
             }
 
@@ -766,9 +811,7 @@ class VoiceAssistantService : Service(), RecognitionListener {
 
             handler.postDelayed({
                 if (running) {
-                    launch.addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK
-                    )
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(launch)
                 }
             }, 700)

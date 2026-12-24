@@ -381,7 +381,8 @@ public class HandTrackingEngine {
 
                 float cropZ =
                         (landmarkOutput[0][offset + 2]
-                                / HAND_SIZE) * 0.4f;
+                                / HAND_SIZE)
+                                * (handCrop.side / source.getWidth());
 
                 // Original camera coordinates for display.
                 float[] originalCoordinates =
@@ -399,9 +400,12 @@ public class HandTrackingEngine {
 
                 result.landmarks[i][2] = cropZ;
 
-                // Crop coordinates for gesture recognition.
-                result.gestureLandmarks[i][0] = cropX;
-                result.gestureLandmarks[i][1] = cropY;
+                // Image-normalized coordinates for gesture recognition.
+                result.gestureLandmarks[i][0] =
+                        originalCoordinates[0];
+                result.gestureLandmarks[i][1] =
+                        originalCoordinates[1];
+
                 result.gestureLandmarks[i][2] = cropZ;
 
                 // Preserve raw world coordinates.
@@ -483,10 +487,6 @@ public class HandTrackingEngine {
                             hand.gestureWorldLandmarks[i][j];
                 }
             }
-
-            // Normalize screen and world landmarks separately.
-            normalizeLandmarks(screenInput[0]);
-            normalizeLandmarks(worldInput[0]);
 
             handednessInput[0][0] =
                     hand.handednessScore;
@@ -681,15 +681,15 @@ public class HandTrackingEngine {
 
         report.append("Landmarks: 21\n");
         report.append("Input size: 224 x 224\n");
-        report.append("Screen Z normalization: 0.4\n");
+        report.append("Screen Z: crop-to-image width scaling\n");
 
         report.append(
-                "\nGESTURE LANDMARK NORMALIZATION: READY\n");
+                "\nGESTURE LANDMARK INPUTS\n");
 
-        report.append("Screen landmarks: crop coordinates\n");
-        report.append("World landmarks: raw crop model output\n");
-        report.append("Origin: landmark 0\n");
-        report.append("Scale: maximum X/Y range\n");
+        report.append("Screen landmarks: normalized original-image coordinates\n");
+        report.append("World landmarks: raw metric coordinates\n");
+        report.append("Additional normalization: none\n");
+        report.append("Handedness: model output\n");
 
         report.append(
                 "\nGESTURE PROCESSOR: READY\n");

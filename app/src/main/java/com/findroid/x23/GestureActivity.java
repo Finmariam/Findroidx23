@@ -416,9 +416,16 @@ public class GestureActivity extends Activity {
 
                     if (result == null) {
 
+                        String diagnostic = handEngine.getLastError();
+
+                        if (diagnostic == null || diagnostic.trim().isEmpty()) {
+                            diagnostic = "NO HAND DETECTED";
+                        }
+
                         showStatus(
                                 "FRONT CAMERA ACTIVE\n\n"
-                                + "NO HAND DETECTED\n"
+                                + "DETECTION STATUS:\n"
+                                + diagnostic + "\n\n"
                                 + "PLACE YOUR HAND IN FRONT "
                                 + "OF THE CAMERA\n\n"
                                 + "GESTURE RECOGNITION: WAITING");

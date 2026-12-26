@@ -304,10 +304,13 @@ public class HandTrackingEngine {
     public synchronized HandLandmarkResult detectHand(
             Bitmap source) {
 
+        lastError = "";
+
         if (!ready || palmProcessor == null
                 || handLandmarker == null
                 || source == null
                 || source.isRecycled()) {
+            lastError = "HAND DETECTOR NOT READY";
             return null;
         }
 
@@ -319,6 +322,7 @@ public class HandTrackingEngine {
                     palmProcessor.detect(source);
 
             if (palm == null) {
+                lastError = "NO PALM DETECTED";
                 return null;
             }
 
@@ -329,6 +333,7 @@ public class HandTrackingEngine {
             if (handCrop == null
                     || handCrop.bitmap == null
                     || handCrop.bitmap.isRecycled()) {
+                lastError = "HAND CROP FAILED";
                 return null;
             }
 
@@ -366,6 +371,8 @@ public class HandTrackingEngine {
                     result.presenceScore >= PRESENCE_THRESHOLD;
 
             if (!result.handPresent) {
+                lastError = "HAND PRESENCE TOO LOW: "
+                        + result.presenceScore;
                 return result;
             }
 
@@ -455,6 +462,7 @@ public class HandTrackingEngine {
                 || gestureClassifier == null
                 || source == null
                 || source.isRecycled()) {
+            lastError = "GESTURE ENGINE NOT READY";
             return null;
         }
 

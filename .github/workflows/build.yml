@@ -1,7 +1,9 @@
-
 name: FINDROID X23 APK Builder
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -57,14 +59,20 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Publish FINDROID X23 release
+      - name: Publish new FINDROID X23 release
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.1 >/dev/null 2>&1; then
-            gh release upload v2.1 app/build/outputs/apk/release/app-release.apk --clobber
-          else
-            gh release create v2.1 app/build/outputs/apk/release/app-release.apk \
-              --title "FINDROID X23 v2.1" \
-              --notes "Voice command handling improvements and built-in updater."
+          VERSION_NAME=$(sed -n "s/^[[:space:]]*versionName[[:space:]]*'\\([^']*\\)'.*/\\1/p" app/build.gradle | head -n 1)
+          test -n "$VERSION_NAME"
+          TAG="v$VERSION_NAME"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Refusing to overwrite it."
+            exit 1
           fi
+
+          gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
+            --title "FINDROID X23 $TAG" \
+            --notes "FINDROID X23 release $TAG."
